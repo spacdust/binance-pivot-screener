@@ -18,7 +18,8 @@ import {
   Activity,
   RotateCw,
   Crosshair,
-  Star
+  Star,
+  Filter
 } from 'lucide-react';
 import {
   checkPivotConfluence,
@@ -104,6 +105,7 @@ type SortField =
   | 'distP5m';
 
 export type TimeMode = 'standard' | 'minutes15' | 'detailed' | 'hours24';
+export type ColumnColorFilter = 'both' | 'green' | 'red';
 
 export const ASSET_DESCRIPTIONS: Record<string, string> = {
   // Commodities
@@ -231,6 +233,121 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
       return next;
     });
   }, []);
+
+  // Column color filters state (both / green / red per timeframe column)
+  const [columnColorFilters, setColumnColorFilters] = useState<Record<string, ColumnColorFilter>>(() => {
+    try {
+      const saved = localStorage.getItem('binance_column_color_filters');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {};
+  });
+  const [openMenuField, setOpenMenuField] = useState<SortField | null>(null);
+  const [openBulkColorMenu, setOpenBulkColorMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const bulkMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close menus on outside click
+  useEffect(() => {
+    if (!openMenuField && !openBulkColorMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (openMenuField && menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenuField(null);
+      }
+      if (openBulkColorMenu && bulkMenuRef.current && !bulkMenuRef.current.contains(e.target as Node)) {
+        setOpenBulkColorMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [openMenuField, openBulkColorMenu]);
+
+  const setColumnFilter = useCallback((field: string, filter: ColumnColorFilter) => {
+    setColumnColorFilters((prev) => {
+      const next = { ...prev };
+      if (filter === 'both') {
+        delete next[field];
+      } else {
+        next[field] = filter;
+      }
+      try {
+        localStorage.setItem('binance_column_color_filters', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+  }, []);
+
+  const cycleColumnColorFilter = useCallback((field: string) => {
+    setColumnColorFilters((prev) => {
+      const cur = prev[field] || 'both';
+      const next: ColumnColorFilter = cur === 'both' ? 'green' : cur === 'green' ? 'red' : 'both';
+      const updated = { ...prev };
+      if (next === 'both') {
+        delete updated[field];
+      } else {
+        updated[field] = next;
+      }
+      try {
+        localStorage.setItem('binance_column_color_filters', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  }, []);
+
+  const resetAllColorFilters = useCallback(() => {
+    setColumnColorFilters({});
+    try {
+      localStorage.removeItem('binance_column_color_filters');
+    } catch (e) {}
+  }, []);
+
+  const getVisibleTimeframeFields = useCallback((): SortField[] => {
+    if (timeMode === 'standard') {
+      return ['m1', 'm5', 'm15', 'm30', 'h1', 'h3', 'h6', 'h12', 'h24'];
+    }
+    if (timeMode === 'minutes15') {
+      return (['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13', 'm14', 'm15'] as SortField[]);
+    }
+    if (timeMode === 'hours24') {
+      return Array.from({ length: 24 }, (_, i) => `h${i + 1}` as SortField);
+    }
+    return ['m1', 'm5', 'm10', 'm15', 'm20', 'm25', 'm30', 'm35', 'm40', 'm45', 'm50', 'm55', 'h1'];
+  }, [timeMode]);
+
+  const setAllVisibleColumnsFilter = useCallback((filter: 'green' | 'red') => {
+    const fields = getVisibleTimeframeFields();
+    setColumnColorFilters((prev) => {
+      const next = { ...prev };
+      for (const f of fields) {
+        next[f] = filter;
+      }
+      try {
+        localStorage.setItem('binance_column_color_filters', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+  }, [getVisibleTimeframeFields]);
+
+  const activeColorFilterCount = useMemo(() => {
+    return Object.values(columnColorFilters).filter((f) => f && f !== 'both').length;
+  }, [columnColorFilters]);
+
+  // Filter coins by active column color filters (both / green / red)
+  const colorFilteredCoins = useMemo(() => {
+    const activeEntries = Object.entries(columnColorFilters).filter(([_, filter]) => filter && filter !== 'both');
+    if (activeEntries.length === 0) return coins;
+
+    return coins.filter((coin) => {
+      for (const [field, filter] of activeEntries) {
+        const val = (coin.changes as any)?.[field] ?? 0;
+        if (filter === 'green' && val <= 0) return false;
+        if (filter === 'red' && val >= 0) return false;
+      }
+      return true;
+    });
+  }, [coins, columnColorFilters]);
 
   // Robust coin comparator across all sortable metrics
   const compareCoins = useCallback(
@@ -411,20 +528,20 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
 
   // Re-calculate the solid symbol ordering based on current coins snapshot
   const reorderCoins = useCallback(
-    (coinsToSort = coins, field = sortField, dir = sortDirection, pMode = pivotMode) => {
+    (coinsToSort = colorFilteredCoins, field = sortField, dir = sortDirection, pMode = pivotMode) => {
       const sorted = [...coinsToSort].sort((a, b) => compareCoins(a, b, field, dir, pMode));
       setOrderedSymbols(sorted.map((c) => c.symbol));
     },
-    [coins, sortField, sortDirection, pivotMode, compareCoins]
+    [colorFilteredCoins, sortField, sortDirection, pivotMode, compareCoins]
   );
 
   // Initialize symbol ordering on first batch of coins
   useEffect(() => {
-    if (orderedSymbols.length === 0 && coins.length > 0) {
-      const sorted = [...coins].sort((a, b) => compareCoins(a, b, sortField, sortDirection, pivotMode));
+    if (orderedSymbols.length === 0 && colorFilteredCoins.length > 0) {
+      const sorted = [...colorFilteredCoins].sort((a, b) => compareCoins(a, b, sortField, sortDirection, pivotMode));
       setOrderedSymbols(sorted.map((c) => c.symbol));
     }
-  }, [coins, orderedSymbols.length, sortField, sortDirection, pivotMode, compareCoins]);
+  }, [colorFilteredCoins, orderedSymbols.length, sortField, sortDirection, pivotMode, compareCoins]);
 
   // Respond to Top Mover Category changes
   useEffect(() => {
@@ -448,8 +565,8 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     setSortField(targetField);
     setSortDirection(targetDir);
     setPage(1);
-    reorderCoins(coins, targetField, targetDir, pivotMode);
-  }, [topMoverCategory, selectedTimeframe, pivotMode, coins, reorderCoins]);
+    reorderCoins(colorFilteredCoins, targetField, targetDir, pivotMode);
+  }, [topMoverCategory, selectedTimeframe, pivotMode, colorFilteredCoins, reorderCoins]);
 
   // Flash tracker for price changes
   const prevPricesRef = useRef<Map<string, number>>(new Map());
@@ -481,21 +598,21 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
       setSortField(field);
       setSortDirection('desc');
     }
-    reorderCoins(coins, field, nextDir, pivotMode);
+    reorderCoins(colorFilteredCoins, field, nextDir, pivotMode);
   };
 
   // Sorting logic: Stable (pinned row positions while data updates live) vs Live auto-resort
   const sortedCoins = useMemo(() => {
     if (autoResort) {
-      return [...coins].sort((a, b) => compareCoins(a, b, sortField, sortDirection, pivotMode));
+      return [...colorFilteredCoins].sort((a, b) => compareCoins(a, b, sortField, sortDirection, pivotMode));
     }
 
     if (orderedSymbols.length === 0) {
-      return [...coins].sort((a, b) => compareCoins(a, b, sortField, sortDirection, pivotMode));
+      return [...colorFilteredCoins].sort((a, b) => compareCoins(a, b, sortField, sortDirection, pivotMode));
     }
 
     // STABLE MODE: Preserve established row order, updating CoinData in-place live
-    const map = new Map<string, CoinData>(coins.map((c) => [c.symbol, c]));
+    const map = new Map<string, CoinData>(colorFilteredCoins.map((c) => [c.symbol, c]));
     const result: CoinData[] = [];
     const seen = new Set<string>();
 
@@ -507,14 +624,14 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
       }
     }
 
-    for (const c of coins) {
+    for (const c of colorFilteredCoins) {
       if (!seen.has(c.symbol)) {
         result.push(c);
       }
     }
 
     return result;
-  }, [coins, autoResort, orderedSymbols, sortField, sortDirection, pivotMode, compareCoins]);
+  }, [colorFilteredCoins, autoResort, orderedSymbols, sortField, sortDirection, pivotMode, compareCoins]);
 
   const totalPages = Math.ceil(sortedCoins.length / pageSize) || 1;
 
@@ -531,95 +648,115 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
 
   // Active filter dismissible pills
   const activePills = useMemo(() => {
-    if (!filters || !onFilterChange) return [];
     const pills: { id: string; label: string; onRemove: () => void }[] = [];
 
-    if (filters.searchQuery) {
-      pills.push({
-        id: 'search',
-        label: `Cari: "${filters.searchQuery}"`,
-        onRemove: () => onFilterChange({ searchQuery: '' }),
-      });
-    }
+    // Column Color Filters pills
+    Object.entries(columnColorFilters).forEach(([field, filter]) => {
+      if (filter && filter !== 'both') {
+        const formatFieldLabel = (f: string): string => {
+          if (f.startsWith('m')) return `${f.slice(1)}m`;
+          if (f.startsWith('h')) return `${f.slice(1)}j`;
+          return f;
+        };
+        const labelTf = formatFieldLabel(field);
+        pills.push({
+          id: `col-color-${field}`,
+          label: `${filter === 'green' ? '🟢' : '🔴'} ${labelTf}: ${filter === 'green' ? 'Hijau (+)' : 'Merah (-)'}`,
+          onRemove: () => {
+            setColumnFilter(field, 'both');
+          },
+        });
+      }
+    });
 
-    if (filters.onlyConfluence) {
-      pills.push({
-        id: 'confluence',
-        label: '⚡ 3TF Confluence',
-        onRemove: () => onFilterChange({ onlyConfluence: false }),
-      });
-    }
+    if (filters && onFilterChange) {
+      if (filters.searchQuery) {
+        pills.push({
+          id: 'search',
+          label: `Cari: "${filters.searchQuery}"`,
+          onRemove: () => onFilterChange({ searchQuery: '' }),
+        });
+      }
 
-    if (filters.topMoverCategory && filters.topMoverCategory !== 'ALL') {
-      const labels: Record<string, string> = {
-        TOP_GAINERS: 'Top Gainers',
-        TOP_LOSERS: 'Top Losers',
-        FLASH_MOVERS: 'Flash Spike',
-        TOP_VOLUME: 'Top Volume',
-      };
-      pills.push({
-        id: 'category',
-        label: labels[filters.topMoverCategory] || filters.topMoverCategory,
-        onRemove: () => onFilterChange({ topMoverCategory: 'ALL' }),
-      });
-    }
+      if (filters.onlyConfluence) {
+        pills.push({
+          id: 'confluence',
+          label: '⚡ 3TF Confluence',
+          onRemove: () => onFilterChange({ onlyConfluence: false }),
+        });
+      }
 
-    if (filters.pivotCondition && filters.pivotCondition !== 'ALL') {
-      const tfLabel =
-        (filters.pivotConditionTimeframe || '5m') === '5m'
-          ? '5M'
-          : filters.pivotConditionTimeframe === '1h'
-          ? '1H'
-          : 'Daily';
-      pills.push({
-        id: 'pivot',
-        label: `Pivot ${tfLabel}: ${getConditionLabel(filters.pivotCondition)}`,
-        onRemove: () => onFilterChange({ pivotCondition: 'ALL' }),
-      });
-    }
+      if (filters.topMoverCategory && filters.topMoverCategory !== 'ALL') {
+        const labels: Record<string, string> = {
+          TOP_GAINERS: 'Top Gainers',
+          TOP_LOSERS: 'Top Losers',
+          FLASH_MOVERS: 'Flash Spike',
+          TOP_VOLUME: 'Top Volume',
+        };
+        pills.push({
+          id: 'category',
+          label: labels[filters.topMoverCategory] || filters.topMoverCategory,
+          onRemove: () => onFilterChange({ topMoverCategory: 'ALL' }),
+        });
+      }
 
-    if (filters.enablePercentFilter) {
-      pills.push({
-        id: 'percent',
-        label: `${filters.filterMode === 'absolute_below' ? '|±' : '<'}${filters.maxPercent}%| (${filters.selectedTimeframe})`,
-        onRemove: () => onFilterChange({ enablePercentFilter: false }),
-      });
-    }
+      if (filters.pivotCondition && filters.pivotCondition !== 'ALL') {
+        const tfLabel =
+          (filters.pivotConditionTimeframe || '5m') === '5m'
+            ? '5M'
+            : filters.pivotConditionTimeframe === '1h'
+            ? '1H'
+            : 'Daily';
+        pills.push({
+          id: 'pivot',
+          label: `Pivot ${tfLabel}: ${getConditionLabel(filters.pivotCondition)}`,
+          onRemove: () => onFilterChange({ pivotCondition: 'ALL' }),
+        });
+      }
 
-    if (filters.twoTfZoneFilter && filters.twoTfZoneFilter !== 'OFF') {
-      const labelMap: Record<string, string> = {
-        ALL: '2TF: M5+H1 (Semua R & S)',
-        ALL_R: '2TF: M5+H1 (Semua Bullish R)',
-        ALL_S: '2TF: M5+H1 (Semua Bearish S)',
-        R1_R2: '2TF: M5+H1 (R1 ➔ R2)',
-        R2_R3: '2TF: M5+H1 (R2 ➔ R3)',
-        R3_R4: '2TF: M5+H1 (R3 ➔ R4)',
-        S1_S2: '2TF: M5+H1 (S1 ➔ S2)',
-        S2_S3: '2TF: M5+H1 (S2 ➔ S3)',
-        S3_S4: '2TF: M5+H1 (S3 ➔ S4)',
-      };
-      pills.push({
-        id: 'twoTfZone',
-        label: labelMap[filters.twoTfZoneFilter] || '2TF Confluence',
-        onRemove: () => onFilterChange({ twoTfZoneFilter: 'OFF' }),
-      });
-    }
+      if (filters.enablePercentFilter) {
+        pills.push({
+          id: 'percent',
+          label: `${filters.filterMode === 'absolute_below' ? '|±' : '<'}${filters.maxPercent}%| (${filters.selectedTimeframe})`,
+          onRemove: () => onFilterChange({ enablePercentFilter: false }),
+        });
+      }
 
-    if (filters?.breakoutFilter && filters.breakoutFilter !== 'OFF') {
-      const labelMap: Record<string, string> = {
-        ALL: 'BO: M5>R1/S1 & 1H>P',
-        BULLISH: 'BO: M5 > R1 & 1H > P',
-        BEARISH: 'BD: M5 < S1 & 1H < P',
-      };
-      pills.push({
-        id: 'breakoutFilter',
-        label: labelMap[filters.breakoutFilter] || 'Breakout Confluence',
-        onRemove: () => onFilterChange({ breakoutFilter: 'OFF' }),
-      });
+      if (filters.twoTfZoneFilter && filters.twoTfZoneFilter !== 'OFF') {
+        const labelMap: Record<string, string> = {
+          ALL: '2TF: M5+H1 (Semua R & S)',
+          ALL_R: '2TF: M5+H1 (Semua Bullish R)',
+          ALL_S: '2TF: M5+H1 (Semua Bearish S)',
+          R1_R2: '2TF: M5+H1 (R1 ➔ R2)',
+          R2_R3: '2TF: M5+H1 (R2 ➔ R3)',
+          R3_R4: '2TF: M5+H1 (R3 ➔ R4)',
+          S1_S2: '2TF: M5+H1 (S1 ➔ S2)',
+          S2_S3: '2TF: M5+H1 (S2 ➔ S3)',
+          S3_S4: '2TF: M5+H1 (S3 ➔ S4)',
+        };
+        pills.push({
+          id: 'twoTfZone',
+          label: labelMap[filters.twoTfZoneFilter] || '2TF Confluence',
+          onRemove: () => onFilterChange({ twoTfZoneFilter: 'OFF' }),
+        });
+      }
+
+      if (filters?.breakoutFilter && filters.breakoutFilter !== 'OFF') {
+        const labelMap: Record<string, string> = {
+          ALL: 'BO: M5>R1/S1 & 1H>P',
+          BULLISH: 'BO: M5 > R1 & 1H > P',
+          BEARISH: 'BD: M5 < S1 & 1H < P',
+        };
+        pills.push({
+          id: 'breakoutFilter',
+          label: labelMap[filters.breakoutFilter] || 'Breakout Confluence',
+          onRemove: () => onFilterChange({ breakoutFilter: 'OFF' }),
+        });
+      }
     }
 
     return pills;
-  }, [filters, onFilterChange]);
+  }, [filters, onFilterChange, columnColorFilters, setColumnFilter]);
 
   const formatPrice = (val: number): string => {
     if (val === undefined || val === null || isNaN(val)) return '-';
@@ -674,6 +811,182 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     );
   };
 
+  const renderTimeframeHeader = (
+    field: SortField,
+    label: string,
+    widthClass: string,
+    isHighlighted = false
+  ) => {
+    const filterVal = columnColorFilters[field] || 'both';
+    const hasFilter = filterVal !== 'both';
+    const isMenuOpen = openMenuField === field;
+    const isLastCol =
+      field === 'h24' ||
+      field === 'h12' ||
+      (timeMode === 'minutes15' && field === 'm15') ||
+      (timeMode === 'detailed' && field === 'h1');
+    const dropdownPosClass = isLastCol ? 'right-0' : 'left-1/2 -translate-x-1/2';
+
+    return (
+      <th
+        key={field}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setOpenMenuField(isMenuOpen ? null : field);
+        }}
+        className={`relative py-1 px-0.5 ${widthClass} min-${widthClass} max-${widthClass} text-center select-none overflow-visible transition-colors ${
+          hasFilter
+            ? filterVal === 'green'
+              ? 'bg-[#0ecb81]/10 border-b-2 border-b-[#0ecb81]'
+              : 'bg-[#f6465d]/10 border-b-2 border-b-[#f6465d]'
+            : ''
+        }`}
+      >
+        <div className="flex flex-col items-center justify-center gap-0.5">
+          {/* Top Row: Timeframe Label + Sort Icon */}
+          <div
+            onClick={() => handleSort(field)}
+            className={`flex items-center justify-center gap-0.5 cursor-pointer hover:text-[#eaecef] transition-colors ${
+              sortField === field ? 'text-[#f0b90b] font-bold' : isHighlighted ? 'text-[#f0b90b]' : 'text-[#848e9c]'
+            }`}
+            title={`Klik untuk mengurutkan berdasarkan ${label}`}
+          >
+            <span className="text-[11px] leading-tight">{label}</span>
+            {renderSortIcon(field)}
+          </div>
+
+          {/* Bottom Row: Color Filter Pill Button */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                cycleColumnColorFilter(field);
+              }}
+              title={`Filter ${label}: ${
+                filterVal === 'green' ? '🟢 Hijau Saja (+)' : filterVal === 'red' ? '🔴 Merah Saja (-)' : '⚪ Keduanya (±)'
+              }\nKlik kiri: Ganti filter (Semua ➔ Hijau ➔ Merah)\nKlik kanan: Menu lengkap`}
+              className={`cursor-pointer inline-flex items-center justify-center rounded-xs transition-all ${
+                filterVal === 'green'
+                  ? 'bg-[#0ecb81]/25 text-[#0ecb81] border border-[#0ecb81]/60 px-1 py-0.2 shadow-xs'
+                  : filterVal === 'red'
+                  ? 'bg-[#f6465d]/25 text-[#f6465d] border border-[#f6465d]/60 px-1 py-0.2 shadow-xs'
+                  : 'text-[#474d57] hover:text-[#848e9c] hover:bg-[#2b313a]/50 px-1 py-0.2'
+              }`}
+            >
+              {filterVal === 'green' ? (
+                <span className="text-[9px] font-bold font-mono leading-none tracking-tight">▲+</span>
+              ) : filterVal === 'red' ? (
+                <span className="text-[9px] font-bold font-mono leading-none tracking-tight">▼-</span>
+              ) : (
+                <span className="text-[9px] font-mono leading-none tracking-tight opacity-70 hover:opacity-100">±</span>
+              )}
+            </button>
+
+            {/* Floating Dropdown Menu */}
+            {isMenuOpen && (
+              <div
+                ref={menuRef}
+                onClick={(e) => e.stopPropagation()}
+                className={`absolute ${dropdownPosClass} top-full mt-1.5 z-50 w-44 bg-[#1e2329] border border-[#2b313a] rounded-xs shadow-2xl p-1.5 text-left text-xs font-sans normal-case tracking-normal`}
+              >
+                <div className="px-2 py-1 text-[10px] text-[#848e9c] font-bold border-b border-[#2b313a] mb-1 flex items-center justify-between">
+                  <span>Filter Warna: {label}</span>
+                  <button
+                    onClick={() => setOpenMenuField(null)}
+                    className="text-[#848e9c] hover:text-[#eaecef] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {/* Option 1: Both */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColumnFilter(field, 'both');
+                    setOpenMenuField(null);
+                  }}
+                  className={`w-full flex items-center justify-between px-2 py-1 rounded-xs text-[11px] transition-colors cursor-pointer ${
+                    filterVal === 'both' ? 'bg-[#2b313a] text-[#eaecef] font-bold' : 'text-[#848e9c] hover:bg-[#2b313a]/40 hover:text-[#eaecef]'
+                  }`}
+                >
+                  <span>⚪ Keduanya (±)</span>
+                  {filterVal === 'both' && <span className="text-[#f0b90b]">✓</span>}
+                </button>
+
+                {/* Option 2: Green */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColumnFilter(field, 'green');
+                    setOpenMenuField(null);
+                  }}
+                  className={`w-full flex items-center justify-between px-2 py-1 rounded-xs text-[11px] transition-colors cursor-pointer ${
+                    filterVal === 'green' ? 'bg-[#0ecb81]/20 text-[#0ecb81] font-bold' : 'text-[#0ecb81] hover:bg-[#0ecb81]/10'
+                  }`}
+                >
+                  <span>🟢 Hijau Saja (+%)</span>
+                  {filterVal === 'green' && <span className="text-[#0ecb81]">✓</span>}
+                </button>
+
+                {/* Option 3: Red */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColumnFilter(field, 'red');
+                    setOpenMenuField(null);
+                  }}
+                  className={`w-full flex items-center justify-between px-2 py-1 rounded-xs text-[11px] transition-colors cursor-pointer ${
+                    filterVal === 'red' ? 'bg-[#f6465d]/20 text-[#f6465d] font-bold' : 'text-[#f6465d] hover:bg-[#f6465d]/10'
+                  }`}
+                >
+                  <span>🔴 Merah Saja (-%)</span>
+                  {filterVal === 'red' && <span className="text-[#f6465d]">✓</span>}
+                </button>
+
+                <div className="border-t border-[#2b313a] my-1" />
+
+                {/* Bulk Actions */}
+                <div className="px-1 text-[9px] text-[#848e9c] font-semibold mb-0.5">Terapkan Semua:</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllVisibleColumnsFilter('green');
+                    setOpenMenuField(null);
+                  }}
+                  className="w-full text-left px-2 py-0.5 rounded-xs text-[10px] text-[#0ecb81] hover:bg-[#0ecb81]/10 cursor-pointer"
+                >
+                  🟢 Semua Kolom ➔ Hijau
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllVisibleColumnsFilter('red');
+                    setOpenMenuField(null);
+                  }}
+                  className="w-full text-left px-2 py-0.5 rounded-xs text-[10px] text-[#f6465d] hover:bg-[#f6465d]/10 cursor-pointer"
+                >
+                  🔴 Semua Kolom ➔ Merah
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetAllColorFilters();
+                    setOpenMenuField(null);
+                  }}
+                  className="w-full text-left px-2 py-0.5 rounded-xs text-[10px] text-[#848e9c] hover:text-[#eaecef] hover:bg-[#2b313a]/50 cursor-pointer"
+                >
+                  ⚪ Reset Semua Warna
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </th>
+    );
+  };
+
   const pyRow = density === 'compact' ? 'py-1.5' : 'py-2.5';
 
   return (
@@ -706,8 +1019,13 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             <span>
               Total:{' '}
               <strong className="text-[#eaecef] font-bold tabular-nums">
-                {coins.length}
-              </strong>{' '}
+                {colorFilteredCoins.length}
+              </strong>
+              {colorFilteredCoins.length !== coins.length && (
+                <span className="text-[#848e9c] text-[11px] ml-1">
+                  / {coins.length}
+                </span>
+              )}{' '}
               koin
             </span>
             {typeof confluenceCount === 'number' && confluenceCount > 0 && (
@@ -757,6 +1075,79 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 <span>BO (M5&gt;R1 &amp; 1H&gt;P): {breakoutCounts.all}</span>
               </button>
             )}
+
+            {/* Quick Bulk Color Filter in Toolbar */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenBulkColorMenu((prev) => !prev)}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer ${
+                  activeColorFilterCount > 0
+                    ? 'bg-[#0ecb81]/15 text-[#0ecb81] border-[#0ecb81]/40'
+                    : 'bg-[#1e2329] text-[#848e9c] border-[#2b313a] hover:text-[#eaecef]'
+                }`}
+                title="Filter warna per kolom timeframe (Hijau / Merah / Keduanya)"
+              >
+                <Filter className="w-3 h-3" />
+                <span>Warna {activeColorFilterCount > 0 ? `(${activeColorFilterCount})` : ''}</span>
+              </button>
+
+              {openBulkColorMenu && (
+                <div
+                  ref={bulkMenuRef}
+                  className="absolute left-0 top-full mt-1.5 z-50 w-56 bg-[#1e2329] border border-[#2b313a] rounded-xs shadow-2xl p-2 text-left text-xs font-sans normal-case tracking-normal"
+                >
+                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[#2b313a] text-[11px] font-bold text-[#eaecef]">
+                    <span>Filter Warna Timeframe</span>
+                    <button
+                      onClick={() => setOpenBulkColorMenu(false)}
+                      className="text-[#848e9c] hover:text-[#eaecef] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  <p className="text-[10px] text-[#848e9c] mb-2 leading-tight">
+                    Klik langsung tombol <span className="font-mono text-[#eaecef]">±</span> di header tiap kolom untuk ubah: <span className="text-[#848e9c]">Semua</span> ➔ <span className="text-[#0ecb81]">Hijau (+)</span> ➔ <span className="text-[#f6465d]">Merah (-)</span>.
+                  </p>
+
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllVisibleColumnsFilter('green');
+                        setOpenBulkColorMenu(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2 py-1 rounded-xs text-[11px] text-[#0ecb81] hover:bg-[#0ecb81]/10 border border-[#0ecb81]/25 font-medium cursor-pointer"
+                    >
+                      <span>🟢 Semua Kolom ➔ Hijau Saja</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllVisibleColumnsFilter('red');
+                        setOpenBulkColorMenu(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2 py-1 rounded-xs text-[11px] text-[#f6465d] hover:bg-[#f6465d]/10 border border-[#f6465d]/25 font-medium cursor-pointer"
+                    >
+                      <span>🔴 Semua Kolom ➔ Merah Saja</span>
+                    </button>
+                    {activeColorFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetAllColorFilters();
+                          setOpenBulkColorMenu(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-1 rounded-xs text-[11px] text-[#eaecef] hover:bg-[#2b313a] border border-[#2b313a] cursor-pointer"
+                      >
+                        <span>⚪ Reset Semua Warna Kolom</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -858,7 +1249,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             <button
               onClick={() => {
                 setPivotMode('tradingview');
-                reorderCoins(coins, sortField, sortDirection, 'tradingview');
+                reorderCoins(colorFilteredCoins, sortField, sortDirection, 'tradingview');
               }}
               title="Standar TradingView Auto: M5 (Daily 1D), 1H (Weekly 1W), Daily (Monthly 1M)"
               className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold transition-colors ${
@@ -872,7 +1263,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             <button
               onClick={() => {
                 setPivotMode('micro');
-                reorderCoins(coins, sortField, sortDirection, 'micro');
+                reorderCoins(colorFilteredCoins, sortField, sortDirection, 'micro');
               }}
               title="Micro-Candle: Pivot dihitung dari candle 5m, 1h, dan 1d masing-masing"
               className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold transition-colors ${
@@ -996,14 +1387,15 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               </button>
             </span>
           ))}
-          {onResetFilters && (
-            <button
-              onClick={onResetFilters}
-              className="text-[11px] text-[#848e9c] hover:text-[#f0b90b] ml-1 underline decoration-[#474d57] hover:decoration-[#f0b90b] transition-colors"
-            >
-              Hapus Semua
-            </button>
-          )}
+          <button
+            onClick={() => {
+              resetAllColorFilters();
+              onResetFilters?.();
+            }}
+            className="text-[11px] text-[#848e9c] hover:text-[#f0b90b] ml-1 underline decoration-[#474d57] hover:decoration-[#f0b90b] transition-colors cursor-pointer"
+          >
+            Hapus Semua
+          </button>
         </div>
       )}
 
@@ -1121,172 +1513,44 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               {/* Timeframe Percentage Headers */}
               {timeMode === 'standard' ? (
                 <>
-                  <th
-                    onClick={() => handleSort('m1')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    1m {renderSortIcon('m1')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m5')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    5m {renderSortIcon('m5')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m15')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    15m {renderSortIcon('m15')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m30')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    30m {renderSortIcon('m30')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('h1')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    1j {renderSortIcon('h1')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('h3')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    3j {renderSortIcon('h3')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('h6')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    6j {renderSortIcon('h6')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('h12')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    12j {renderSortIcon('h12')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('h24')}
-                    className="py-2 px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    24j {renderSortIcon('h24')}
-                  </th>
+                  {renderTimeframeHeader('m1', '1m', 'w-[66px]')}
+                  {renderTimeframeHeader('m5', '5m', 'w-[66px]')}
+                  {renderTimeframeHeader('m15', '15m', 'w-[66px]')}
+                  {renderTimeframeHeader('m30', '30m', 'w-[66px]')}
+                  {renderTimeframeHeader('h1', '1j', 'w-[66px]')}
+                  {renderTimeframeHeader('h3', '3j', 'w-[66px]')}
+                  {renderTimeframeHeader('h6', '6j', 'w-[66px]')}
+                  {renderTimeframeHeader('h12', '12j', 'w-[66px]')}
+                  {renderTimeframeHeader('h24', '24j', 'w-[66px]')}
                 </>
               ) : timeMode === 'minutes15' ? (
                 <>
-                  {(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13', 'm14', 'm15'] as const).map((mKey, idx) => (
-                    <th
-                      key={mKey}
-                      onClick={() => handleSort(mKey)}
-                      className={`py-2 px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden ${
-                        mKey === 'm5' || mKey === 'm15' ? 'text-[#f0b90b] font-bold' : ''
-                      }`}
-                    >
-                      {idx + 1}m {renderSortIcon(mKey)}
-                    </th>
-                  ))}
+                  {(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13', 'm14', 'm15'] as const).map((mKey, idx) =>
+                    renderTimeframeHeader(mKey, `${idx + 1}m`, 'w-[50px]', mKey === 'm5' || mKey === 'm15')
+                  )}
                 </>
               ) : timeMode === 'hours24' ? (
                 <>
                   {Array.from({ length: 24 }, (_, i) => i + 1).map((hNum) => {
                     const hKey = `h${hNum}` as SortField;
-                    return (
-                      <th
-                        key={hKey}
-                        onClick={() => handleSort(hKey)}
-                        className={`py-2 px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden ${
-                          hNum === 1 || hNum === 4 || hNum === 24 ? 'text-[#f0b90b] font-bold' : ''
-                        }`}
-                      >
-                        {hNum}j {renderSortIcon(hKey)}
-                      </th>
-                    );
+                    return renderTimeframeHeader(hKey, `${hNum}j`, 'w-[50px]', hNum === 1 || hNum === 4 || hNum === 24);
                   })}
                 </>
               ) : (
                 <>
-                  <th
-                    onClick={() => handleSort('m1')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    1m {renderSortIcon('m1')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m5')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    5m {renderSortIcon('m5')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m10')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    10m {renderSortIcon('m10')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m15')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    15m {renderSortIcon('m15')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m20')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    20m {renderSortIcon('m20')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m25')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    25m {renderSortIcon('m25')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m30')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    30m {renderSortIcon('m30')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m35')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    35m {renderSortIcon('m35')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m40')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    40m {renderSortIcon('m40')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m45')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    45m {renderSortIcon('m45')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m50')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    50m {renderSortIcon('m50')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('m55')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden"
-                  >
-                    55m {renderSortIcon('m55')}
-                  </th>
-                  <th
-                    onClick={() => handleSort('h1')}
-                    className="py-2 px-0.5 w-[54px] min-w-[54px] max-w-[54px] text-center cursor-pointer hover:text-[#eaecef] transition-colors font-bold text-[#f0b90b] overflow-hidden"
-                  >
-                    1H {renderSortIcon('h1')}
-                  </th>
+                  {renderTimeframeHeader('m1', '1m', 'w-[54px]')}
+                  {renderTimeframeHeader('m5', '5m', 'w-[54px]')}
+                  {renderTimeframeHeader('m10', '10m', 'w-[54px]')}
+                  {renderTimeframeHeader('m15', '15m', 'w-[54px]')}
+                  {renderTimeframeHeader('m20', '20m', 'w-[54px]')}
+                  {renderTimeframeHeader('m25', '25m', 'w-[54px]')}
+                  {renderTimeframeHeader('m30', '30m', 'w-[54px]')}
+                  {renderTimeframeHeader('m35', '35m', 'w-[54px]')}
+                  {renderTimeframeHeader('m40', '40m', 'w-[54px]')}
+                  {renderTimeframeHeader('m45', '45m', 'w-[54px]')}
+                  {renderTimeframeHeader('m50', '50m', 'w-[54px]')}
+                  {renderTimeframeHeader('m55', '55m', 'w-[54px]')}
+                  {renderTimeframeHeader('h1', '1H', 'w-[54px]', true)}
                 </>
               )}
               {showPivotVisualizers && (
