@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { CoinData, FilterState, SelectedTimeframe, TopMoverCategory, TwoTfCounts, BreakoutCounts } from '../types';
+import { CoinData, FilterState, SelectedTimeframe, TopMoverCategory, TwoTfCounts, BreakoutCounts, TimeframeChanges } from '../types';
 import { PivotVisualizer, PivotVisualStyle } from './PivotVisualizer';
 import { CoinIcon } from './CoinIcon';
 import {
@@ -76,15 +76,34 @@ type SortField =
   | 'm50'
   | 'm55'
   | 'h1'
+  | 'h2'
   | 'h3'
+  | 'h4'
+  | 'h5'
   | 'h6'
+  | 'h7'
+  | 'h8'
+  | 'h9'
+  | 'h10'
+  | 'h11'
   | 'h12'
+  | 'h13'
+  | 'h14'
+  | 'h15'
+  | 'h16'
+  | 'h17'
+  | 'h18'
+  | 'h19'
+  | 'h20'
+  | 'h21'
+  | 'h22'
+  | 'h23'
   | 'h24'
   | 'distP'
   | 'distP1h'
   | 'distP5m';
 
-export type TimeMode = 'standard' | 'minutes15' | 'detailed';
+export type TimeMode = 'standard' | 'minutes15' | 'detailed' | 'hours24';
 
 export const ASSET_DESCRIPTIONS: Record<string, string> = {
   // Commodities
@@ -175,7 +194,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
   const [timeMode, setTimeMode] = useState<TimeMode>(() => {
     try {
       const saved = localStorage.getItem('binance_time_mode');
-      if (saved === 'standard' || saved === 'minutes15' || saved === 'detailed') {
+      if (saved === 'standard' || saved === 'minutes15' || saved === 'detailed' || saved === 'hours24') {
         return saved;
       }
     } catch (e) {}
@@ -303,24 +322,31 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           bVal = b.changes.m55 ?? 0;
           break;
         case 'h1':
-          aVal = a.changes.h1;
-          bVal = b.changes.h1;
-          break;
+        case 'h2':
         case 'h3':
-          aVal = a.changes.h3;
-          bVal = b.changes.h3;
-          break;
+        case 'h4':
+        case 'h5':
         case 'h6':
-          aVal = a.changes.h6;
-          bVal = b.changes.h6;
-          break;
+        case 'h7':
+        case 'h8':
+        case 'h9':
+        case 'h10':
+        case 'h11':
         case 'h12':
-          aVal = a.changes.h12;
-          bVal = b.changes.h12;
-          break;
+        case 'h13':
+        case 'h14':
+        case 'h15':
+        case 'h16':
+        case 'h17':
+        case 'h18':
+        case 'h19':
+        case 'h20':
+        case 'h21':
+        case 'h22':
+        case 'h23':
         case 'h24':
-          aVal = a.changes.h24;
-          bVal = b.changes.h24;
+          aVal = (a.changes as any)[field] ?? 0;
+          bVal = (b.changes as any)[field] ?? 0;
           break;
         case 'distP':
           aVal =
@@ -814,6 +840,17 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             >
               Detail (1m-1H)
             </button>
+            <button
+              onClick={() => handleTimeModeChange('hours24')}
+              title="Mode Jam 1j-24j: 1j, 2j, 3j, 4j, 5j, 6j, 7j, 8j, 9j, 10j, 11j, 12j, 13j, 14j, 15j, 16j, 17j, 18j, 19j, 20j, 21j, 22j, 23j, 24j"
+              className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold transition-colors cursor-pointer ${
+                timeMode === 'hours24'
+                  ? 'bg-[#2b313a] text-[#f0b90b] font-bold'
+                  : 'text-[#848e9c] hover:text-[#eaecef]'
+              }`}
+            >
+              Jam (1j-24j)
+            </button>
           </div>
 
           {/* Pivot Mode Selector (TV Auto vs Micro Candle) */}
@@ -980,11 +1017,15 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 ? '1538px'
                 : timeMode === 'minutes15'
                 ? '1694px'
+                : timeMode === 'hours24'
+                ? '2144px'
                 : '1646px'
               : timeMode === 'standard'
               ? '998px'
               : timeMode === 'minutes15'
               ? '1154px'
+              : timeMode === 'hours24'
+              ? '1604px'
               : '1106px',
           }}
         >
@@ -1007,37 +1048,21 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               </>
             ) : timeMode === 'minutes15' ? (
               <>
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
-                <col className="w-[50px]" />
+                {Array.from({ length: 15 }, (_, i) => (
+                  <col key={i} className="w-[50px]" />
+                ))}
+              </>
+            ) : timeMode === 'hours24' ? (
+              <>
+                {Array.from({ length: 24 }, (_, i) => (
+                  <col key={i} className="w-[50px]" />
+                ))}
               </>
             ) : (
               <>
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
-                <col className="w-[54px]" />
+                {Array.from({ length: 13 }, (_, i) => (
+                  <col key={i} className="w-[54px]" />
+                ))}
               </>
             )}
             {showPivotVisualizers && (
@@ -1165,6 +1190,23 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                     </th>
                   ))}
                 </>
+              ) : timeMode === 'hours24' ? (
+                <>
+                  {Array.from({ length: 24 }, (_, i) => i + 1).map((hNum) => {
+                    const hKey = `h${hNum}` as SortField;
+                    return (
+                      <th
+                        key={hKey}
+                        onClick={() => handleSort(hKey)}
+                        className={`py-2 px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center cursor-pointer hover:text-[#eaecef] transition-colors overflow-hidden ${
+                          hNum === 1 || hNum === 4 || hNum === 24 ? 'text-[#f0b90b] font-bold' : ''
+                        }`}
+                      >
+                        {hNum}j {renderSortIcon(hKey)}
+                      </th>
+                    );
+                  })}
+                </>
               ) : (
                 <>
                   <th
@@ -1279,7 +1321,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           <tbody className="divide-y divide-[#22262e]">
             {paginatedCoins.length === 0 ? (
               <tr>
-                <td colSpan={(timeMode === 'standard' ? 13 : timeMode === 'minutes15' ? 19 : 17) + (showPivotVisualizers ? 3 : 0)} className="py-12 text-center text-[#848e9c]">
+                <td colSpan={(timeMode === 'standard' ? 13 : timeMode === 'minutes15' ? 19 : timeMode === 'hours24' ? 28 : 17) + (showPivotVisualizers ? 3 : 0)} className="py-12 text-center text-[#848e9c]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Info className="w-8 h-8 text-[#474d57]" />
                     <p className="text-sm font-medium">Tidak ada koin yang sesuai kriteria filter.</p>
@@ -1454,6 +1496,23 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                         <td className={`${pyRow} px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center overflow-hidden`}>{renderChangeCell(coin.changes.m13 ?? 0, true)}</td>
                         <td className={`${pyRow} px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center overflow-hidden`}>{renderChangeCell(coin.changes.m14 ?? 0, true)}</td>
                         <td className={`${pyRow} px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center overflow-hidden font-medium`}>{renderChangeCell(coin.changes.m15, true)}</td>
+                      </>
+                    ) : timeMode === 'hours24' ? (
+                      <>
+                        {Array.from({ length: 24 }, (_, i) => i + 1).map((hNum) => {
+                          const hKey = `h${hNum}`;
+                          const val = (coin.changes as any)[hKey] ?? 0;
+                          return (
+                            <td
+                              key={hKey}
+                              className={`py-1 px-0.5 w-[50px] min-w-[50px] max-w-[50px] text-center overflow-hidden ${
+                                hNum === 1 || hNum === 4 || hNum === 24 ? 'font-medium' : ''
+                              }`}
+                            >
+                              {renderChangeCell(val, true)}
+                            </td>
+                          );
+                        })}
                       </>
                     ) : (
                       <>

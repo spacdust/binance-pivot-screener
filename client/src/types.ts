@@ -79,9 +79,28 @@ export interface TimeframeChanges {
   m50?: number;
   m55?: number;
   h1: number;
+  h2?: number;
   h3: number;
+  h4?: number;
+  h5?: number;
   h6: number;
+  h7?: number;
+  h8?: number;
+  h9?: number;
+  h10?: number;
+  h11?: number;
   h12: number;
+  h13?: number;
+  h14?: number;
+  h15?: number;
+  h16?: number;
+  h17?: number;
+  h18?: number;
+  h19?: number;
+  h20?: number;
+  h21?: number;
+  h22?: number;
+  h23?: number;
   h24: number;
 }
 
@@ -117,6 +136,7 @@ export interface CoinData {
     open6h: number | null;
     open12h: number | null;
     open24h: number | null;
+    [key: string]: number | null | undefined;
   };
   pivotStatus: PivotStatus;
   pivotStatusWeekly?: PivotStatus | null;
@@ -151,9 +171,28 @@ export interface ScreenerStats {
 
 export type SelectedTimeframe =
   | 'h24'
+  | 'h23'
+  | 'h22'
+  | 'h21'
+  | 'h20'
+  | 'h19'
+  | 'h18'
+  | 'h17'
+  | 'h16'
+  | 'h15'
+  | 'h14'
+  | 'h13'
   | 'h12'
+  | 'h11'
+  | 'h10'
+  | 'h9'
+  | 'h8'
+  | 'h7'
   | 'h6'
+  | 'h5'
+  | 'h4'
   | 'h3'
+  | 'h2'
   | 'h1'
   | 'm55'
   | 'm50'

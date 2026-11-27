@@ -69,28 +69,31 @@ const TOP_MOVER_CATEGORIES: {
   { key: 'TOP_VOLUME', label: 'Top Volume', icon: BarChart3, iconColor: 'text-[#eaecef]', desc: 'Turnover USDT 24 jam terbesar' },
 ];
 
+const HOURLY_TIMEFRAMES: { key: SelectedTimeframe; label: string }[] = Array.from(
+  { length: 24 },
+  (_, i) => {
+    const h = i + 1;
+    return { key: `h${h}` as SelectedTimeframe, label: `${h} Jam (${h}j)` };
+  }
+);
+
+const MINUTE_TIMEFRAMES: { key: SelectedTimeframe; label: string }[] = [
+  { key: 'm1', label: '1 Menit (1m)' },
+  { key: 'm2', label: '2 Menit (2m)' },
+  { key: 'm3', label: '3 Menit (3m)' },
+  { key: 'm4', label: '4 Menit (4m)' },
+  { key: 'm5', label: '5 Menit (5m)' },
+  { key: 'm10', label: '10 Menit (10m)' },
+  { key: 'm15', label: '15 Menit (15m)' },
+  { key: 'm20', label: '20 Menit (20m)' },
+  { key: 'm30', label: '30 Menit (30m)' },
+  { key: 'm45', label: '45 Menit (45m)' },
+  { key: 'm55', label: '55 Menit (55m)' },
+];
+
 const TIMEFRAMES: { key: SelectedTimeframe; label: string }[] = [
-  { key: 'h24', label: '24j' },
-  { key: 'h12', label: '12j' },
-  { key: 'h6', label: '6j' },
-  { key: 'h3', label: '3j' },
-  { key: 'h1', label: '1j' },
-  { key: 'm30', label: '30m' },
-  { key: 'm15', label: '15m' },
-  { key: 'm14', label: '14m' },
-  { key: 'm13', label: '13m' },
-  { key: 'm12', label: '12m' },
-  { key: 'm11', label: '11m' },
-  { key: 'm10', label: '10m' },
-  { key: 'm9', label: '9m' },
-  { key: 'm8', label: '8m' },
-  { key: 'm7', label: '7m' },
-  { key: 'm6', label: '6m' },
-  { key: 'm5', label: '5m' },
-  { key: 'm4', label: '4m' },
-  { key: 'm3', label: '3m' },
-  { key: 'm2', label: '2m' },
-  { key: 'm1', label: '1m' },
+  ...HOURLY_TIMEFRAMES,
+  ...MINUTE_TIMEFRAMES,
 ];
 
 const QUICK_PERCENT_PRESETS = [1, 2, 3, 5, 10];
@@ -656,12 +659,52 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
                   className="bg-[#181a20] border border-[#2b313a] text-[#eaecef] text-[11px] font-mono rounded-xs px-2 py-0.5 focus:outline-none focus:border-[#f0b90b] cursor-pointer"
                   title="Pilih timeframe acuan untuk filter persentase"
                 >
-                  {TIMEFRAMES.map((tf) => (
-                    <option key={tf.key} value={tf.key}>
-                      TF: {tf.label}
-                    </option>
-                  ))}
+                  <optgroup label="── VERSI JAM (1j - 24j) ──">
+                    {HOURLY_TIMEFRAMES.map((tf) => (
+                      <option key={tf.key} value={tf.key}>
+                        {tf.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="── VERSI MENIT ──">
+                    {MINUTE_TIMEFRAMES.map((tf) => (
+                      <option key={tf.key} value={tf.key}>
+                        {tf.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
+              </div>
+            </div>
+
+            {/* Quick 1j..24j Filter Buttons */}
+            <div className="space-y-1 bg-[#181a20] p-1.5 rounded-xs border border-[#2b313a]">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-[#848e9c]">Filter Cepat Jam (1j - 24j):</span>
+                <span className="font-mono text-[#f0b90b] font-bold">
+                  {filters.selectedTimeframe.startsWith('h') ? `${filters.selectedTimeframe.slice(1)} Jam` : filters.selectedTimeframe}
+                </span>
+              </div>
+              <div className="grid grid-cols-6 gap-1">
+                {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => {
+                  const key = `h${h}` as SelectedTimeframe;
+                  const isSelected = filters.selectedTimeframe === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onFilterChange({ selectedTimeframe: key, enablePercentFilter: true })}
+                      className={`py-0.5 rounded-xs text-[10px] font-mono font-semibold transition-colors text-center border cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#f0b90b] text-[#181a20] border-[#f0b90b] font-bold'
+                          : 'bg-[#12151a] text-[#848e9c] border-[#2b313a] hover:text-[#eaecef] hover:bg-[#22262e]'
+                      }`}
+                      title={`Filter persentase acuan jam ke-${h} (${h}j)`}
+                    >
+                      {h}j
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

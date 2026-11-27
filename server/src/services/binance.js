@@ -321,7 +321,7 @@ export class BinanceService {
         this.safeFetch(`/klines?symbol=${symbol}&interval=1d&limit=2`),
         safeKlineFetch(`/klines?symbol=${symbol}&interval=1w&limit=2`),
         safeKlineFetch(`/klines?symbol=${symbol}&interval=1M&limit=2`),
-        safeKlineFetch(`/klines?symbol=${symbol}&interval=1h&limit=25`),
+        safeKlineFetch(`/klines?symbol=${symbol}&interval=1h&limit=28`),
         safeKlineFetch(`/klines?symbol=${symbol}&interval=5m&limit=2`),
         safeKlineFetch(`/klines?symbol=${symbol}&interval=1m&limit=65`)
       ]);
@@ -366,11 +366,10 @@ export class BinanceService {
 
       // 4. 1H Pivots (based on completed previous 1-hour candle)
       let pivots1h = null;
-      let open1h = null;
-      let open3h = null;
-      let open6h = null;
-      let open12h = null;
-      let open24h = null;
+      const hourlyBaselines = {};
+      for (let k = 1; k <= 24; k++) {
+        hourlyBaselines[`open${k}h`] = null;
+      }
 
       if (hourlyKlines && hourlyKlines.length >= 2) {
         const len = hourlyKlines.length;
@@ -382,11 +381,9 @@ export class BinanceService {
           pivots1h = calculateDailyPivots(h1High, h1Low, h1Close);
         }
 
-        open1h = parseFloat(hourlyKlines[Math.max(0, len - 2)][1]);
-        open3h = parseFloat(hourlyKlines[Math.max(0, len - 4)][1]);
-        open6h = parseFloat(hourlyKlines[Math.max(0, len - 7)][1]);
-        open12h = parseFloat(hourlyKlines[Math.max(0, len - 13)][1]);
-        open24h = parseFloat(hourlyKlines[0][1]);
+        for (let k = 1; k <= 24; k++) {
+          hourlyBaselines[`open${k}h`] = parseFloat(hourlyKlines[Math.max(0, len - (k + 1))][1]);
+        }
       }
 
       // 5. 5M Pivots (based on completed previous 5-minute candle)
@@ -488,11 +485,7 @@ export class BinanceService {
           open45m,
           open50m,
           open55m,
-          open1h,
-          open3h,
-          open6h,
-          open12h,
-          open24h
+          ...hourlyBaselines
         }
       };
     } catch (err) {
@@ -603,10 +596,12 @@ export class BinanceService {
                 m50: calcPct(klineData.baselines.open50m, existing.changes?.m50 || 0),
                 m55: calcPct(klineData.baselines.open55m, existing.changes?.m55 || 0),
                 h1: Number(momentum1h.toFixed(2)),
-                h3: calcPct(klineData.baselines.open3h, existing.changes?.h3 || 0),
-                h6: calcPct(klineData.baselines.open6h, existing.changes?.h6 || 0),
-                h12: calcPct(klineData.baselines.open12h, existing.changes?.h12 || 0),
-                h24: calcPct(klineData.baselines.open24h, existing.changes?.h24 || 0),
+                ...Object.fromEntries(
+                  Array.from({ length: 23 }, (_, i) => {
+                    const h = i + 2;
+                    return [`h${h}`, calcPct(klineData.baselines[`open${h}h`], existing.changes?.[`h${h}`] || 0)];
+                  })
+                ),
               },
               lastUpdated: Date.now()
             });
@@ -739,11 +734,12 @@ export class BinanceService {
           const change45m = calcChange(b.open45m, c.m45 || 0);
           const change50m = calcChange(b.open50m, c.m50 || 0);
           const change55m = calcChange(b.open55m, c.m55 || 0);
-          const change1h = calcChange(b.open1h, c.h1 || 0);
-          const change3h = calcChange(b.open3h, c.h3 || 0);
-          const change6h = calcChange(b.open6h, c.h6 || 0);
-          const change12h = calcChange(b.open12h, c.h12 || 0);
-          const change24h = calcChange(b.open24h, c.h24 || 0);
+          const hourlyChanges = {};
+          for (let k = 1; k <= 24; k++) {
+            const ch = calcChange(b[`open${k}h`], c[`h${k}`] || 0);
+            hourlyChanges[`h${k}`] = Number(ch.toFixed(2));
+          }
+          const change1h = hourlyChanges.h1;
 
           const pivotStatus = classifyPivotCondition(currentPrice, coin.pivots, change1h);
           const pivotStatusWeekly = coin.pivotsWeekly ? classifyPivotCondition(currentPrice, coin.pivotsWeekly, change1h) : pivotStatus;
@@ -778,11 +774,7 @@ export class BinanceService {
             m45: Number(change45m.toFixed(2)),
             m50: Number(change50m.toFixed(2)),
             m55: Number(change55m.toFixed(2)),
-            h1: Number(change1h.toFixed(2)),
-            h3: Number(change3h.toFixed(2)),
-            h6: Number(change6h.toFixed(2)),
-            h12: Number(change12h.toFixed(2)),
-            h24: Number(change24h.toFixed(2)),
+            ...hourlyChanges,
           };
           coin.pivotStatus = pivotStatus;
           if (pivotStatusWeekly) coin.pivotStatusWeekly = pivotStatusWeekly;

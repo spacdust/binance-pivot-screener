@@ -9,7 +9,7 @@ interface TradingViewChartProps {
 
 export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   symbol,
-  initialInterval = '5',
+  initialInterval = 'D',
   height = '640px',
 }) => {
   const [reloadKey, setReloadKey] = useState<number>(0);
@@ -119,7 +119,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-xs text-[11px] font-mono bg-[#22262e] border border-[#2b313a] text-[#eaecef]">
             <span className="text-[#848e9c]">TF Default:</span>
-            <span className="font-bold text-[#f0b90b]">5m</span>
+            <span className="font-bold text-[#f0b90b]">Daily (1D)</span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-xs text-[11px] bg-[#f0b90b]/10 border border-[#f0b90b]/30 text-[#eaecef]">
@@ -127,7 +127,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
             <span>
               Ganti TF langsung di toolbar atas chart{' '}
               <span className="font-mono font-bold text-[#f0b90b] bg-[#12151a] px-1 py-0.2 rounded border border-[#f0b90b]/40">
-                (5m ▾)
+                (1D ▾)
               </span>{' '}
               agar garis analisa tetap tersimpan!
             </span>
