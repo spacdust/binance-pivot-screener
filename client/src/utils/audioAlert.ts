@@ -32,7 +32,7 @@ class SoundPlayer {
       try {
         await this.ctx.resume();
       } catch (err) {
-        console.warn('[SoundPlayer] Resume error:', err);
+        // Silently wait for user interaction to resume
       }
     }
 

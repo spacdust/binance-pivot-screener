@@ -13,10 +13,11 @@ export function useScreenerSocket() {
   const reconnectTimeoutRef = useRef<number | null>(null);
   const pendingUpdatesRef = useRef<any[]>([]);
   const flushTimerRef = useRef<number | null>(null);
-  const isConnectedRef = useRef(false);
-  const lastMessageTimestampRef = useRef<number>(0);
+  const lastDataReceivedRef = useRef<number>(0);
+  const lastWsMessageRef = useRef<number>(0);
+  const wsStreamingRef = useRef(false);
 
-  // Fetch REST snapshot as fallback / fast start
+  // Fetch REST snapshot as fallback / fast start / active 1.2s live stream
   const fetchInitialData = useCallback(async () => {
     const customApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -32,7 +33,7 @@ export function useScreenerSocket() {
 
     for (const url of urls) {
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
         if (res.ok) {
           const json = await res.json();
           if (json.data && Array.isArray(json.data) && json.data.length > 0) {
@@ -44,7 +45,10 @@ export function useScreenerSocket() {
               return newMap;
             });
             if (json.stats) setStats(json.stats);
-            setLastMessageTime(Date.now());
+            const now = Date.now();
+            lastDataReceivedRef.current = now;
+            setLastMessageTime(now);
+            setIsConnected(true);
             setIsLoading(false);
             return;
           }
@@ -67,7 +71,9 @@ export function useScreenerSocket() {
           });
           return newMap;
         });
-        setLastMessageTime(Date.now());
+        const now = Date.now();
+        lastDataReceivedRef.current = now;
+        setLastMessageTime(now);
         setIsLoading(false);
       }
     } catch (e) {
@@ -75,56 +81,82 @@ export function useScreenerSocket() {
     }
   }, []);
 
-  // Poll until data arrives, and fallback poll if WebSocket is quiet or disconnected
+  // Continuous live stream polling loop (1.2s when WS is unavailable, 6s when WS is streaming)
   useEffect(() => {
-    fetchInitialData();
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const isWsActive = isConnectedRef.current && (now - lastMessageTimestampRef.current < 4000);
-      if (!isWsActive) {
-        fetchInitialData();
-      }
-    }, 2500);
+    let isMounted = true;
+    let pollTimer: number | null = null;
 
-    return () => clearInterval(interval);
+    const runPollLoop = async () => {
+      if (!isMounted) return;
+      const now = Date.now();
+      const isWsStreaming = wsStreamingRef.current && (now - lastWsMessageRef.current < 3500);
+
+      if (!isWsStreaming) {
+        await fetchInitialData();
+      }
+
+      if (isMounted) {
+        const nextDelay = isWsStreaming ? 6000 : 1200;
+        pollTimer = window.setTimeout(runPollLoop, nextDelay);
+      }
+    };
+
+    runPollLoop();
+
+    return () => {
+      isMounted = false;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
   }, [fetchInitialData]);
 
-  // Connect WebSocket
+  // Heartbeat monitor: marks connected if fresh data arrived within last 5s
+  useEffect(() => {
+    const heartbeatTimer = setInterval(() => {
+      const now = Date.now();
+      const isAlive = (now - lastDataReceivedRef.current) < 5000;
+      setIsConnected(isAlive);
+    }, 1000);
+
+    return () => clearInterval(heartbeatTimer);
+  }, []);
+
+  // Connect WebSocket (with graceful fallback if ISP blocks direct Binance sockets)
   useEffect(() => {
     let isMounted = true;
     let mirrorIndex = 0;
+    let consecutiveFailures = 0;
+    const MAX_CONSECUTIVE_FAILURES = 2;
 
-    // Direct Binance WebSocket mirrors that stream active ticker updates
     const directMirrors = [
       'wss://fstream.binance.com/market/ws/!miniTicker@arr',
       'wss://fstream.binance.com/stream?streams=!miniTicker@arr',
-      'wss://stream.binance.com:9443/ws/!miniTicker@arr',
-      'wss://stream.binance.com:443/ws/!miniTicker@arr',
     ];
 
     function getWsUrl(): string {
-      // 1. Explicit custom WebSocket URL from env
       const customWs = import.meta.env.VITE_WS_URL as string | undefined;
       if (customWs) return customWs;
 
-      // 2. Localhost development -> local Node server
       const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
       if (isLocal) {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         return `${protocol}//127.0.0.1:5000/ws`;
       }
 
-      // 3. Vercel production: connect directly to Binance public stream
       const url = directMirrors[mirrorIndex % directMirrors.length];
       mirrorIndex++;
       return url;
     }
 
     function connect() {
+      if (!isMounted) return;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        console.log('[WS Hook] Direct Binance WebSocket unavailable on this network/ISP. Running seamlessly via Fast Live REST stream (1.2s).');
+        return;
+      }
+
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return;
 
       const wsUrl = getWsUrl();
-      console.log('[WS Hook] Connecting to:', wsUrl);
 
       try {
         const ws = new WebSocket(wsUrl);
@@ -132,8 +164,7 @@ export function useScreenerSocket() {
 
         ws.onopen = () => {
           if (!isMounted) return;
-          setIsConnected(true);
-          isConnectedRef.current = true;
+          consecutiveFailures = 0;
           console.log('[WS Hook] Connected successfully to:', wsUrl);
         };
 
@@ -142,7 +173,10 @@ export function useScreenerSocket() {
           try {
             const message = JSON.parse(event.data);
             const now = Date.now();
-            lastMessageTimestampRef.current = now;
+            lastWsMessageRef.current = now;
+            lastDataReceivedRef.current = now;
+            wsStreamingRef.current = true;
+            setIsConnected(true);
             setLastMessageTime(now);
 
             // Case A: Full snapshot from custom server
@@ -162,7 +196,7 @@ export function useScreenerSocket() {
             else if (message.type === 'TICKER_UPDATE') {
               pendingUpdatesRef.current.push(...message.data);
             }
-            // Case C: Direct Binance !miniTicker@arr stream (both array and combined stream format)
+            // Case C: Direct Binance !miniTicker@arr stream
             else {
               let rawTickers: any[] | null = null;
               if (Array.isArray(message) && message.length > 0 && message[0].s && message[0].c) {
@@ -254,7 +288,6 @@ export function useScreenerSocket() {
                         lastUpdated: Date.now()
                       });
                     } else {
-                      // Standard custom backend format
                       updated.set(item.symbol, {
                         ...existing,
                         price: item.price,
@@ -278,40 +311,30 @@ export function useScreenerSocket() {
 
         ws.onclose = () => {
           if (!isMounted) return;
-          setIsConnected(false);
-          isConnectedRef.current = false;
-          console.warn('[WS Hook] Disconnected, scheduling reconnect in 2s...');
-          reconnectTimeoutRef.current = window.setTimeout(connect, 2000);
+          wsStreamingRef.current = false;
+          consecutiveFailures++;
+          if (consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
+            reconnectTimeoutRef.current = window.setTimeout(connect, 3000);
+          } else {
+            console.log('[WS Hook] Stopped WebSocket retry loop; using Fast Live REST stream.');
+          }
         };
 
-        ws.onerror = (err) => {
-          console.error('[WS Hook] WebSocket error:', err);
+        ws.onerror = () => {
           ws.close();
         };
       } catch (e) {
-        console.error('[WS Hook] Failed to create WebSocket:', e);
-        reconnectTimeoutRef.current = window.setTimeout(connect, 2000);
+        consecutiveFailures++;
+        if (consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
+          reconnectTimeoutRef.current = window.setTimeout(connect, 3000);
+        }
       }
     }
 
     connect();
 
-    // Watchdog to auto-rotate mirror if connected socket stays quiet for > 5s
-    const watchdogInterval = setInterval(() => {
-      if (!isMounted) return;
-      const now = Date.now();
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        if (lastMessageTimestampRef.current > 0 && (now - lastMessageTimestampRef.current) > 5000) {
-          console.warn('[WS Hook] Socket connected but silent for > 5s, rotating mirror...');
-          wsRef.current.close();
-        }
-      }
-    }, 3000);
-
     return () => {
       isMounted = false;
-      isConnectedRef.current = false;
-      clearInterval(watchdogInterval);
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
       if (wsRef.current) wsRef.current.close();
