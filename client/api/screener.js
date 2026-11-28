@@ -66,47 +66,56 @@ export default async function handler(req, res) {
     changes: c.changes ? { ...c.changes } : {}
   }));
 
-  // Refresh live prices from Binance REST API with strict 2.5s timeout
+  // Refresh live prices from Binance REST API (support both vision mirror and fapi)
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2500);
-    const resp = await fetch('https://fapi.binance.com/fapi/v1/ticker/24hr', {
-      signal: controller.signal,
-      headers: { 'Accept': 'application/json' }
-    });
-    clearTimeout(timeout);
+    const urls = [
+      'https://data-api.binance.vision/api/v3/ticker/24hr',
+      'https://fapi.binance.com/fapi/v1/ticker/24hr'
+    ];
 
-    if (resp.ok) {
-      const tickers = await resp.json();
-      if (Array.isArray(tickers)) {
-        const tickerMap = new Map();
-        for (const t of tickers) {
-          tickerMap.set(t.symbol, t);
-        }
-        for (const coin of coins) {
-          const t = tickerMap.get(coin.symbol);
-          if (t) {
-            const p = parseFloat(t.lastPrice);
-            const q = parseFloat(t.quoteVolume);
-            const ch = parseFloat(t.priceChangePercent);
-            if (!isNaN(p)) coin.price = p;
-            if (!isNaN(q)) coin.volume24h = q;
+    const fetchTicker = async (url) => {
+      const res = await fetch(url, { signal: AbortSignal.timeout(2800) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    };
 
-            const b = coin.baselines || {};
-            const calcChange = (openVal, oldVal = 0) => {
-              if (!openVal || openVal === 0) return oldVal;
-              return Number((((coin.price - openVal) / openVal) * 100).toFixed(2));
-            };
+    let tickers = null;
+    try {
+      tickers = await Promise.any(urls.map(u => fetchTicker(u)));
+    } catch (e) {
+      // Both failed, will use cached
+    }
 
-            if (coin.changes) {
-              if (!isNaN(ch)) coin.changes.h24 = Number(ch.toFixed(2));
-              coin.changes.m1 = calcChange(b.open1m, coin.changes.m1);
-              coin.changes.m5 = calcChange(b.open5m, coin.changes.m5);
-              coin.changes.m15 = calcChange(b.open15m, coin.changes.m15);
-              coin.changes.m30 = calcChange(b.open30m, coin.changes.m30);
-              coin.changes.h1 = calcChange(b.open1h, coin.changes.h1);
-              for (let k = 1; k <= 24; k++) {
-                coin.changes[`h${k}`] = calcChange(b[`open${k}h`], coin.changes[`h${k}`] || 0);
+    if (Array.isArray(tickers)) {
+      const tickerMap = new Map();
+      for (const t of tickers) {
+        tickerMap.set(t.symbol, t);
+      }
+      for (const coin of coins) {
+        const t = tickerMap.get(coin.symbol);
+        if (t) {
+          const p = parseFloat(t.lastPrice || t.c);
+          const q = parseFloat(t.quoteVolume || t.q);
+          const ch = parseFloat(t.priceChangePercent || t.P || 0);
+          if (!isNaN(p) && p > 0) coin.price = p;
+          if (!isNaN(q) && q > 0) coin.volume24h = q;
+
+          const b = coin.baselines || {};
+          const calcChange = (openVal, oldVal = 0) => {
+            if (!openVal || openVal === 0) return oldVal;
+            return Number((((coin.price - openVal) / openVal) * 100).toFixed(2));
+          };
+
+          if (coin.changes) {
+            if (!isNaN(ch)) coin.changes.h24 = Number(ch.toFixed(2));
+            for (let m = 1; m <= 55; m++) {
+              if (b[`open${m}m`]) {
+                coin.changes[`m${m}`] = calcChange(b[`open${m}m`], coin.changes[`m${m}`]);
+              }
+            }
+            for (let k = 1; k <= 24; k++) {
+              if (b[`open${k}h`]) {
+                coin.changes[`h${k}`] = calcChange(b[`open${k}h`], coin.changes[`h${k}`]);
               }
             }
           }
@@ -120,7 +129,7 @@ export default async function handler(req, res) {
   const stats = calculateStats(coins);
 
   res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'public, max-age=2, s-maxage=3, stale-while-revalidate=5');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   return res.status(200).json({
     stats,
     data: coins,

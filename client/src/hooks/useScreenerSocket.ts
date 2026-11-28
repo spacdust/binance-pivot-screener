@@ -14,6 +14,7 @@ export function useScreenerSocket() {
   const pendingUpdatesRef = useRef<any[]>([]);
   const flushTimerRef = useRef<number | null>(null);
   const isConnectedRef = useRef(false);
+  const lastMessageTimestampRef = useRef<number>(0);
 
   // Fetch REST snapshot as fallback / fast start
   const fetchInitialData = useCallback(async () => {
@@ -43,6 +44,7 @@ export function useScreenerSocket() {
               return newMap;
             });
             if (json.stats) setStats(json.stats);
+            setLastMessageTime(Date.now());
             setIsLoading(false);
             return;
           }
@@ -65,6 +67,7 @@ export function useScreenerSocket() {
           });
           return newMap;
         });
+        setLastMessageTime(Date.now());
         setIsLoading(false);
       }
     } catch (e) {
@@ -72,18 +75,16 @@ export function useScreenerSocket() {
     }
   }, []);
 
-  // Poll until data arrives, and fallback poll if WebSocket is not connected
+  // Poll until data arrives, and fallback poll if WebSocket is quiet or disconnected
   useEffect(() => {
     fetchInitialData();
     const interval = setInterval(() => {
-      setCoinsMap((current) => {
-        // Always poll if empty, or periodically every few seconds if WS is disconnected
-        if (current.size === 0 || !isConnectedRef.current) {
-          fetchInitialData();
-        }
-        return current;
-      });
-    }, 3000);
+      const now = Date.now();
+      const isWsActive = isConnectedRef.current && (now - lastMessageTimestampRef.current < 4000);
+      if (!isWsActive) {
+        fetchInitialData();
+      }
+    }, 2500);
 
     return () => clearInterval(interval);
   }, [fetchInitialData]);
@@ -93,11 +94,12 @@ export function useScreenerSocket() {
     let isMounted = true;
     let mirrorIndex = 0;
 
+    // Direct Binance WebSocket mirrors that stream active ticker updates
     const directMirrors = [
-      'wss://fstream.binance.com/ws/!miniTicker@arr',
       'wss://fstream.binance.com/market/ws/!miniTicker@arr',
-      'wss://fstream-auth.binance.com/market/ws/!miniTicker@arr',
-      'wss://fstream1.binance.com/market/ws/!miniTicker@arr',
+      'wss://fstream.binance.com/stream?streams=!miniTicker@arr',
+      'wss://stream.binance.com:9443/ws/!miniTicker@arr',
+      'wss://stream.binance.com:443/ws/!miniTicker@arr',
     ];
 
     function getWsUrl(): string {
@@ -139,7 +141,9 @@ export function useScreenerSocket() {
           if (!isMounted) return;
           try {
             const message = JSON.parse(event.data);
-            setLastMessageTime(Date.now());
+            const now = Date.now();
+            lastMessageTimestampRef.current = now;
+            setLastMessageTime(now);
 
             // Case A: Full snapshot from custom server
             if (message.type === 'FULL_SNAPSHOT') {
@@ -158,15 +162,24 @@ export function useScreenerSocket() {
             else if (message.type === 'TICKER_UPDATE') {
               pendingUpdatesRef.current.push(...message.data);
             }
-            // Case C: Direct Binance !miniTicker@arr stream
-            else if (Array.isArray(message) && message.length > 0 && message[0].s && message[0].c) {
-              for (const ticker of message) {
-                pendingUpdatesRef.current.push({
-                  symbol: ticker.s,
-                  price: parseFloat(ticker.c),
-                  volume24h: parseFloat(ticker.q),
-                  isDirectBinance: true
-                });
+            // Case C: Direct Binance !miniTicker@arr stream (both array and combined stream format)
+            else {
+              let rawTickers: any[] | null = null;
+              if (Array.isArray(message) && message.length > 0 && message[0].s && message[0].c) {
+                rawTickers = message;
+              } else if (message?.data && Array.isArray(message.data) && message.data.length > 0 && message.data[0].s && message.data[0].c) {
+                rawTickers = message.data;
+              }
+
+              if (rawTickers) {
+                for (const ticker of rawTickers) {
+                  pendingUpdatesRef.current.push({
+                    symbol: ticker.s,
+                    price: parseFloat(ticker.c),
+                    volume24h: parseFloat(ticker.q),
+                    isDirectBinance: true
+                  });
+                }
               }
             }
 
@@ -267,8 +280,8 @@ export function useScreenerSocket() {
           if (!isMounted) return;
           setIsConnected(false);
           isConnectedRef.current = false;
-          console.warn('[WS Hook] Disconnected, scheduling reconnect in 3s...');
-          reconnectTimeoutRef.current = window.setTimeout(connect, 3000);
+          console.warn('[WS Hook] Disconnected, scheduling reconnect in 2s...');
+          reconnectTimeoutRef.current = window.setTimeout(connect, 2000);
         };
 
         ws.onerror = (err) => {
@@ -277,15 +290,28 @@ export function useScreenerSocket() {
         };
       } catch (e) {
         console.error('[WS Hook] Failed to create WebSocket:', e);
-        reconnectTimeoutRef.current = window.setTimeout(connect, 3000);
+        reconnectTimeoutRef.current = window.setTimeout(connect, 2000);
       }
     }
 
     connect();
 
+    // Watchdog to auto-rotate mirror if connected socket stays quiet for > 5s
+    const watchdogInterval = setInterval(() => {
+      if (!isMounted) return;
+      const now = Date.now();
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        if (lastMessageTimestampRef.current > 0 && (now - lastMessageTimestampRef.current) > 5000) {
+          console.warn('[WS Hook] Socket connected but silent for > 5s, rotating mirror...');
+          wsRef.current.close();
+        }
+      }
+    }, 3000);
+
     return () => {
       isMounted = false;
       isConnectedRef.current = false;
+      clearInterval(watchdogInterval);
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
       if (wsRef.current) wsRef.current.close();
