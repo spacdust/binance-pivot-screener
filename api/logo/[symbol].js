@@ -1,23 +1,31 @@
-const path = require('path');
-const fs = require('fs');
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 let logos = null;
 function getLogos() {
   if (logos) return logos;
-  try {
-    logos = require('../../server/src/data/binance-asset-logos.json');
-  } catch (e) {
+  const candidates = [
+    path.join(__dirname, '..', 'src', 'data', 'binance-asset-logos.json'),
+    path.join(__dirname, '..', '..', 'server', 'src', 'data', 'binance-asset-logos.json'),
+    path.join(process.cwd(), 'client', 'src', 'data', 'binance-asset-logos.json'),
+    path.join(process.cwd(), 'src', 'data', 'binance-asset-logos.json'),
+  ];
+  for (const p of candidates) {
     try {
-      const p = path.join(process.cwd(), 'server', 'src', 'data', 'binance-asset-logos.json');
-      logos = JSON.parse(fs.readFileSync(p, 'utf8'));
-    } catch (e2) {
-      logos = {};
-    }
+      if (fs.existsSync(p)) {
+        logos = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (logos && typeof logos === 'object') return logos;
+      }
+    } catch (e) {}
   }
-  return logos || {};
+  return {};
 }
 
-module.exports = async (req, res) => {
+export default async function handler(req, res) {
   const symbol = (req.query && req.query.symbol) ? req.query.symbol : '';
   if (!symbol) return res.status(400).send('Missing symbol');
 
@@ -33,4 +41,4 @@ module.exports = async (req, res) => {
 
   // Fallback to CoinCap CDN
   return res.redirect(302, `https://assets.coincap.io/assets/icons/${cleanSymbol.toLowerCase()}@2x.png`);
-};
+}

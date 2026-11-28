@@ -1,15 +1,20 @@
-const path = require('path');
-const fs = require('fs');
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 let cachedCoins = null;
 
 function loadCoins() {
   if (cachedCoins && cachedCoins.length > 0) return cachedCoins;
   const candidates = [
-    path.join(__dirname, '..', 'server', 'src', 'data', 'screener-cache.json'),
-    path.join(__dirname, '..', 'client', 'src', 'data', 'screener-cache.json'),
-    path.join(process.cwd(), 'server', 'src', 'data', 'screener-cache.json'),
+    path.join(__dirname, '..', 'src', 'data', 'screener-cache.json'),
+    path.join(__dirname, '..', '..', 'server', 'src', 'data', 'screener-cache.json'),
     path.join(process.cwd(), 'client', 'src', 'data', 'screener-cache.json'),
+    path.join(process.cwd(), 'src', 'data', 'screener-cache.json'),
+    path.join(process.cwd(), 'server', 'src', 'data', 'screener-cache.json'),
   ];
   for (const p of candidates) {
     try {
@@ -46,7 +51,7 @@ function calculateStats(coins) {
   };
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -56,16 +61,15 @@ module.exports = async function handler(req, res) {
   }
 
   const rawCoins = loadCoins();
-  // Deep clone coin objects so requests don't interfere
   const coins = rawCoins.map(c => ({
     ...c,
     changes: c.changes ? { ...c.changes } : {}
   }));
 
-  // Refresh live prices from Binance REST API with strict timeout
+  // Refresh live prices from Binance REST API with strict 2.5s timeout
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2000);
+    const timeout = setTimeout(() => controller.abort(), 2500);
     const resp = await fetch('https://fapi.binance.com/fapi/v1/ticker/24hr', {
       signal: controller.signal,
       headers: { 'Accept': 'application/json' }
@@ -87,8 +91,23 @@ module.exports = async function handler(req, res) {
             const ch = parseFloat(t.priceChangePercent);
             if (!isNaN(p)) coin.price = p;
             if (!isNaN(q)) coin.volume24h = q;
-            if (!isNaN(ch) && coin.changes) {
-              coin.changes.h24 = Number(ch.toFixed(2));
+
+            const b = coin.baselines || {};
+            const calcChange = (openVal, oldVal = 0) => {
+              if (!openVal || openVal === 0) return oldVal;
+              return Number((((coin.price - openVal) / openVal) * 100).toFixed(2));
+            };
+
+            if (coin.changes) {
+              if (!isNaN(ch)) coin.changes.h24 = Number(ch.toFixed(2));
+              coin.changes.m1 = calcChange(b.open1m, coin.changes.m1);
+              coin.changes.m5 = calcChange(b.open5m, coin.changes.m5);
+              coin.changes.m15 = calcChange(b.open15m, coin.changes.m15);
+              coin.changes.m30 = calcChange(b.open30m, coin.changes.m30);
+              coin.changes.h1 = calcChange(b.open1h, coin.changes.h1);
+              for (let k = 1; k <= 24; k++) {
+                coin.changes[`h${k}`] = calcChange(b[`open${k}h`], coin.changes[`h${k}`] || 0);
+              }
             }
           }
         }
@@ -101,10 +120,10 @@ module.exports = async function handler(req, res) {
   const stats = calculateStats(coins);
 
   res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'public, max-age=2, s-maxage=5, stale-while-revalidate=10');
+  res.setHeader('Cache-Control', 'public, max-age=2, s-maxage=3, stale-while-revalidate=5');
   return res.status(200).json({
     stats,
     data: coins,
     timestamp: Date.now()
   });
-};
+}
