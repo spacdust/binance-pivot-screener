@@ -51,6 +51,25 @@ export function useScreenerSocket() {
         // Try next fallback URL
       }
     }
+
+    // Static bundled snapshot fallback if all network APIs are unreachable
+    try {
+      const fallbackMod = await import('../data/screener-cache.json');
+      const fallbackData = (fallbackMod as any).default || fallbackMod;
+      if (Array.isArray(fallbackData) && fallbackData.length > 0) {
+        setCoinsMap((prev) => {
+          if (prev.size > 0) return prev;
+          const newMap = new Map(prev);
+          fallbackData.forEach((coin: any) => {
+            newMap.set(coin.symbol, coin);
+          });
+          return newMap;
+        });
+        setIsLoading(false);
+      }
+    } catch (e) {
+      // Ignored
+    }
   }, []);
 
   // Poll until data arrives, and fallback poll if WebSocket is not connected

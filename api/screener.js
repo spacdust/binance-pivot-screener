@@ -5,20 +5,21 @@ let cachedCoins = null;
 
 function loadCoins() {
   if (cachedCoins && cachedCoins.length > 0) return cachedCoins;
-  try {
-    cachedCoins = require('../server/src/data/screener-cache.json');
-    return cachedCoins;
-  } catch (e) {
+  const candidates = [
+    path.join(__dirname, '..', 'server', 'src', 'data', 'screener-cache.json'),
+    path.join(__dirname, '..', 'client', 'src', 'data', 'screener-cache.json'),
+    path.join(process.cwd(), 'server', 'src', 'data', 'screener-cache.json'),
+    path.join(process.cwd(), 'client', 'src', 'data', 'screener-cache.json'),
+  ];
+  for (const p of candidates) {
     try {
-      const p = path.join(process.cwd(), 'server', 'src', 'data', 'screener-cache.json');
-      const raw = fs.readFileSync(p, 'utf8');
-      cachedCoins = JSON.parse(raw);
-      return cachedCoins;
-    } catch (e2) {
-      console.error('[API Screener] Failed to load cache:', e2.message);
-      return [];
-    }
+      if (fs.existsSync(p)) {
+        cachedCoins = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (Array.isArray(cachedCoins) && cachedCoins.length > 0) return cachedCoins;
+      }
+    } catch (e) {}
   }
+  return [];
 }
 
 function calculateStats(coins) {

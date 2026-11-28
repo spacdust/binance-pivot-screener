@@ -5,18 +5,21 @@ let logos = null;
 
 function loadLogos() {
   if (logos) return logos;
-  try {
-    logos = require('../server/src/data/binance-asset-logos.json');
-    return logos;
-  } catch (e) {
+  const candidates = [
+    path.join(__dirname, '..', 'server', 'src', 'data', 'binance-asset-logos.json'),
+    path.join(__dirname, '..', 'client', 'src', 'data', 'binance-asset-logos.json'),
+    path.join(process.cwd(), 'server', 'src', 'data', 'binance-asset-logos.json'),
+    path.join(process.cwd(), 'client', 'src', 'data', 'binance-asset-logos.json'),
+  ];
+  for (const p of candidates) {
     try {
-      const p = path.join(process.cwd(), 'server', 'src', 'data', 'binance-asset-logos.json');
-      logos = JSON.parse(fs.readFileSync(p, 'utf8'));
-      return logos;
-    } catch (e2) {
-      return {};
-    }
+      if (fs.existsSync(p)) {
+        logos = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (logos && typeof logos === 'object') return logos;
+      }
+    } catch (e) {}
   }
+  return {};
 }
 
 module.exports = (req, res) => {
