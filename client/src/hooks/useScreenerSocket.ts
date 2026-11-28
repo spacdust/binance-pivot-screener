@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinData, ScreenerStats } from '../types';
+import { classifyPriceZone } from '../utils/pivotConfluence';
 
 export function useScreenerSocket() {
   const [coinsMap, setCoinsMap] = useState<Map<string, CoinData>>(new Map());
@@ -7,18 +8,26 @@ export function useScreenerSocket() {
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [lastMessageTime, setLastMessageTime] = useState<number>(0);
-  
+
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
   const pendingUpdatesRef = useRef<any[]>([]);
   const flushTimerRef = useRef<number | null>(null);
+  const isConnectedRef = useRef(false);
 
-  // Fetch initial REST snapshot as fallback / fast start
+  // Fetch REST snapshot as fallback / fast start
   const fetchInitialData = useCallback(async () => {
-    const urls = [
-      'http://127.0.0.1:5000/api/screener',
-      '/api/screener',
-    ];
+    const customApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const urls: string[] = [];
+
+    if (customApi) {
+      urls.push(`${customApi}/api/screener`);
+    }
+    if (isLocal) {
+      urls.push('http://127.0.0.1:5000/api/screener');
+    }
+    urls.push('/api/screener');
 
     for (const url of urls) {
       try {
@@ -39,22 +48,23 @@ export function useScreenerSocket() {
           }
         }
       } catch (err) {
-        // Try next URL fallback
+        // Try next fallback URL
       }
     }
   }, []);
 
-  // Poll until data arrives (helps during initial server startup sync)
+  // Poll until data arrives, and fallback poll if WebSocket is not connected
   useEffect(() => {
     fetchInitialData();
     const interval = setInterval(() => {
       setCoinsMap((current) => {
-        if (current.size === 0) {
+        // Always poll if empty, or periodically every few seconds if WS is disconnected
+        if (current.size === 0 || !isConnectedRef.current) {
           fetchInitialData();
         }
         return current;
       });
-    }, 1500);
+    }, 3000);
 
     return () => clearInterval(interval);
   }, [fetchInitialData]);
@@ -62,48 +72,87 @@ export function useScreenerSocket() {
   // Connect WebSocket
   useEffect(() => {
     let isMounted = true;
+    let mirrorIndex = 0;
+
+    const directMirrors = [
+      'wss://fstream.binance.com/ws/!miniTicker@arr',
+      'wss://fstream.binance.com/market/ws/!miniTicker@arr',
+      'wss://fstream-auth.binance.com/market/ws/!miniTicker@arr',
+      'wss://fstream1.binance.com/market/ws/!miniTicker@arr',
+    ];
+
+    function getWsUrl(): string {
+      // 1. Explicit custom WebSocket URL from env
+      const customWs = import.meta.env.VITE_WS_URL as string | undefined;
+      if (customWs) return customWs;
+
+      // 2. Localhost development -> local Node server
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      if (isLocal) {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${protocol}//127.0.0.1:5000/ws`;
+      }
+
+      // 3. Vercel production: connect directly to Binance public stream
+      const url = directMirrors[mirrorIndex % directMirrors.length];
+      mirrorIndex++;
+      return url;
+    }
 
     function connect() {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return;
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      // Connect directly to local backend port 5000 for zero-latency direct socket
-      const host = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-        ? '127.0.0.1:5000'
-        : window.location.host;
-      const wsUrl = `${protocol}//${host}/ws`;
+      const wsUrl = getWsUrl();
+      console.log('[WS Hook] Connecting to:', wsUrl);
 
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
+      try {
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
 
-      ws.onopen = () => {
-        if (!isMounted) return;
-        setIsConnected(true);
-        console.log('[WS Hook] Connected to screener WebSocket');
-      };
+        ws.onopen = () => {
+          if (!isMounted) return;
+          setIsConnected(true);
+          isConnectedRef.current = true;
+          console.log('[WS Hook] Connected successfully to:', wsUrl);
+        };
 
-      ws.onmessage = (event) => {
-        if (!isMounted) return;
-        try {
-          const message = JSON.parse(event.data);
-          setLastMessageTime(Date.now());
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const message = JSON.parse(event.data);
+            setLastMessageTime(Date.now());
 
-          if (message.type === 'FULL_SNAPSHOT') {
-            if (message.data && Array.isArray(message.data) && message.data.length > 0) {
-              setCoinsMap((prev) => {
-                const newMap = new Map(prev);
-                message.data.forEach((coin: CoinData) => {
-                  newMap.set(coin.symbol, coin);
+            // Case A: Full snapshot from custom server
+            if (message.type === 'FULL_SNAPSHOT') {
+              if (message.data && Array.isArray(message.data) && message.data.length > 0) {
+                setCoinsMap((prev) => {
+                  const newMap = new Map(prev);
+                  message.data.forEach((coin: CoinData) => {
+                    newMap.set(coin.symbol, coin);
+                  });
+                  return newMap;
                 });
-                return newMap;
-              });
-              setIsLoading(false);
+                setIsLoading(false);
+              }
             }
-          } else if (message.type === 'TICKER_UPDATE') {
-            // Buffer updates to batch re-renders smoothly (every 150ms)
-            pendingUpdatesRef.current.push(...message.data);
+            // Case B: Ticker update from custom server
+            else if (message.type === 'TICKER_UPDATE') {
+              pendingUpdatesRef.current.push(...message.data);
+            }
+            // Case C: Direct Binance !miniTicker@arr stream
+            else if (Array.isArray(message) && message.length > 0 && message[0].s && message[0].c) {
+              for (const ticker of message) {
+                pendingUpdatesRef.current.push({
+                  symbol: ticker.s,
+                  price: parseFloat(ticker.c),
+                  volume24h: parseFloat(ticker.q),
+                  isDirectBinance: true
+                });
+              }
+            }
 
-            if (!flushTimerRef.current) {
+            // Buffer updates to batch re-renders smoothly (every 150ms)
+            if (!flushTimerRef.current && pendingUpdatesRef.current.length > 0) {
               flushTimerRef.current = window.setTimeout(() => {
                 if (!isMounted) return;
                 const batch = pendingUpdatesRef.current;
@@ -116,7 +165,64 @@ export function useScreenerSocket() {
                   const updated = new Map(prev);
                   for (const item of batch) {
                     const existing = updated.get(item.symbol);
-                    if (existing) {
+                    if (!existing) continue;
+
+                    if (item.isDirectBinance) {
+                      const currentPrice = item.price;
+                      const b = existing.baselines || ({} as any);
+                      const c = existing.changes || ({} as any);
+
+                      const calcChange = (openVal: number | null | undefined, oldVal = 0) => {
+                        if (!openVal || openVal === 0) return oldVal;
+                        return ((currentPrice - openVal) / openVal) * 100;
+                      };
+
+                      const newChanges: any = {
+                        m1: Number(calcChange(b.open1m, c.m1).toFixed(2)),
+                        m2: Number(calcChange(b.open2m, c.m2).toFixed(2)),
+                        m3: Number(calcChange(b.open3m, c.m3).toFixed(2)),
+                        m4: Number(calcChange(b.open4m, c.m4).toFixed(2)),
+                        m5: Number(calcChange(b.open5m, c.m5).toFixed(2)),
+                        m6: Number(calcChange(b.open6m, c.m6).toFixed(2)),
+                        m7: Number(calcChange(b.open7m, c.m7).toFixed(2)),
+                        m8: Number(calcChange(b.open8m, c.m8).toFixed(2)),
+                        m9: Number(calcChange(b.open9m, c.m9).toFixed(2)),
+                        m10: Number(calcChange(b.open10m, c.m10).toFixed(2)),
+                        m11: Number(calcChange(b.open11m, c.m11).toFixed(2)),
+                        m12: Number(calcChange(b.open12m, c.m12).toFixed(2)),
+                        m13: Number(calcChange(b.open13m, c.m13).toFixed(2)),
+                        m14: Number(calcChange(b.open14m, c.m14).toFixed(2)),
+                        m15: Number(calcChange(b.open15m, c.m15).toFixed(2)),
+                        m20: Number(calcChange(b.open20m, c.m20).toFixed(2)),
+                        m25: Number(calcChange(b.open25m, c.m25).toFixed(2)),
+                        m30: Number(calcChange(b.open30m, c.m30).toFixed(2)),
+                        m35: Number(calcChange(b.open35m, c.m35).toFixed(2)),
+                        m40: Number(calcChange(b.open40m, c.m40).toFixed(2)),
+                        m45: Number(calcChange(b.open45m, c.m45).toFixed(2)),
+                        m50: Number(calcChange(b.open50m, c.m50).toFixed(2)),
+                        m55: Number(calcChange(b.open55m, c.m55).toFixed(2)),
+                      };
+
+                      for (let k = 1; k <= 24; k++) {
+                        newChanges[`h${k}`] = Number(calcChange(b[`open${k}h`], (c as any)[`h${k}`]).toFixed(2));
+                      }
+
+                      const pCond = classifyPriceZone(currentPrice, existing.pivots);
+                      const pCond1h = existing.pivots1h ? classifyPriceZone(currentPrice, existing.pivots1h) : null;
+                      const pCond5m = existing.pivots5m ? classifyPriceZone(currentPrice, existing.pivots5m) : null;
+
+                      updated.set(item.symbol, {
+                        ...existing,
+                        price: currentPrice,
+                        volume24h: item.volume24h,
+                        changes: newChanges,
+                        pivotStatus: pCond && existing.pivotStatus ? { ...existing.pivotStatus, condition: pCond } : existing.pivotStatus,
+                        pivotStatus1h: pCond1h && existing.pivotStatus1h ? { ...existing.pivotStatus1h, condition: pCond1h } : existing.pivotStatus1h,
+                        pivotStatus5m: pCond5m && existing.pivotStatus5m ? { ...existing.pivotStatus5m, condition: pCond5m } : existing.pivotStatus5m,
+                        lastUpdated: Date.now()
+                      });
+                    } else {
+                      // Standard custom backend format
                       updated.set(item.symbol, {
                         ...existing,
                         price: item.price,
@@ -133,29 +239,34 @@ export function useScreenerSocket() {
                 });
               }, 150);
             }
+          } catch (err) {
+            console.error('[WS Hook] Message parse error:', err);
           }
-        } catch (err) {
-          console.error('[WS Hook] Message parse error:', err);
-        }
-      };
+        };
 
-      ws.onclose = () => {
-        if (!isMounted) return;
-        setIsConnected(false);
-        console.warn('[WS Hook] Disconnected, scheduling reconnect in 3s...');
+        ws.onclose = () => {
+          if (!isMounted) return;
+          setIsConnected(false);
+          isConnectedRef.current = false;
+          console.warn('[WS Hook] Disconnected, scheduling reconnect in 3s...');
+          reconnectTimeoutRef.current = window.setTimeout(connect, 3000);
+        };
+
+        ws.onerror = (err) => {
+          console.error('[WS Hook] WebSocket error:', err);
+          ws.close();
+        };
+      } catch (e) {
+        console.error('[WS Hook] Failed to create WebSocket:', e);
         reconnectTimeoutRef.current = window.setTimeout(connect, 3000);
-      };
-
-      ws.onerror = (err) => {
-        console.error('[WS Hook] WebSocket error:', err);
-        ws.close();
-      };
+      }
     }
 
     connect();
 
     return () => {
       isMounted = false;
+      isConnectedRef.current = false;
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
       if (wsRef.current) wsRef.current.close();
