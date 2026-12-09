@@ -26,7 +26,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   const [reloadKey, setReloadKey] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isChartFullscreen, setIsChartFullscreen] = useState<boolean>(false);
-  const [showPivotLines, setShowPivotLines] = useState<boolean>(true);
+  const [showPivotLines, setShowPivotLines] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
