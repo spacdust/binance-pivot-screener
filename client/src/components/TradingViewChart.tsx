@@ -19,7 +19,7 @@ const QUICK_TIMEFRAMES = [
 
 export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   symbol,
-  initialInterval = 'D',
+  initialInterval = '5',
   height = '640px',
 }) => {
   const [activeInterval, setActiveInterval] = useState<string>(initialInterval);
