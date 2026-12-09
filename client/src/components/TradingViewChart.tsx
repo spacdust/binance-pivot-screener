@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, RefreshCw, Layers, Maximize2, Minimize2, Sparkles } from 'lucide-react';
+import { ExternalLink, RefreshCw, Layers, Maximize2, Minimize2, Clock } from 'lucide-react';
 
 interface TradingViewChartProps {
   symbol: string;
@@ -7,16 +7,31 @@ interface TradingViewChartProps {
   height?: string;
 }
 
+const QUICK_TIMEFRAMES = [
+  { label: '1m', value: '1' },
+  { label: '5m', value: '5' },
+  { label: '15m', value: '15' },
+  { label: '30m', value: '30' },
+  { label: '1h', value: '60' },
+  { label: '4h', value: '240' },
+  { label: '1d', value: 'D' },
+] as const;
+
 export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   symbol,
   initialInterval = 'D',
   height = '640px',
 }) => {
+  const [activeInterval, setActiveInterval] = useState<string>(initialInterval);
   const [reloadKey, setReloadKey] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isChartFullscreen, setIsChartFullscreen] = useState<boolean>(false);
   const [showPivotLines, setShowPivotLines] = useState<boolean>(true);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setActiveInterval(initialInterval);
+  }, [initialInterval]);
 
   // Normalize symbol: ensure standard BINANCE:SYMBOL.P for Perpetual Futures
   const cleanBase = symbol.toUpperCase().replace(/USDT$/, '');
@@ -79,7 +94,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     script.innerHTML = JSON.stringify({
       autosize: true,
       symbol: tvSymbol,
-      interval: initialInterval,
+      interval: activeInterval,
       timezone: 'Asia/Jakarta',
       theme: 'dark',
       style: '1',
@@ -103,7 +118,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       clearTimeout(fallbackTimer);
       container.innerHTML = '';
     };
-  }, [tvSymbol, reloadKey, initialInterval, showPivotLines]);
+  }, [tvSymbol, reloadKey, activeInterval, showPivotLines]);
 
   return (
     <div
@@ -113,24 +128,34 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           : 'w-full'
       }`}
     >
-      {/* Top Toolbar: Timeframe Selector Guide + Indicator Tag + External Links */}
+      {/* Top Toolbar: Quick Timeframe Switcher + Indicator Tag + External Links */}
       <div className="p-2 sm:px-3 sm:py-2 border-b border-[#2b313a] bg-[#181a20] flex items-center justify-between flex-wrap gap-2 text-xs shrink-0">
-        {/* Left: Timeframe Guide to preserve drawings */}
+        {/* Left: App Quick Timeframe Switcher */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-xs text-[11px] font-mono bg-[#22262e] border border-[#2b313a] text-[#eaecef]">
-            <span className="text-[#848e9c]">TF Default:</span>
-            <span className="font-bold text-[#f0b90b]">Daily (1D)</span>
+          <div className="flex items-center gap-1 text-[11px] font-mono text-[#848e9c]">
+            <Clock className="w-3.5 h-3.5 text-[#f0b90b]" />
+            <span className="hidden sm:inline">TF:</span>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-xs text-[11px] bg-[#f0b90b]/10 border border-[#f0b90b]/30 text-[#eaecef]">
-            <Sparkles className="w-3.5 h-3.5 text-[#f0b90b] shrink-0" />
-            <span>
-              Ganti TF langsung di toolbar atas chart{' '}
-              <span className="font-mono font-bold text-[#f0b90b] bg-[#12151a] px-1 py-0.2 rounded border border-[#f0b90b]/40">
-                (1D ▾)
-              </span>{' '}
-              agar garis analisa tetap tersimpan!
-            </span>
+          <div className="flex items-center bg-[#12151a] border border-[#2b313a] rounded-xs p-0.5 gap-0.5">
+            {QUICK_TIMEFRAMES.map((tf) => {
+              const isActive = activeInterval === tf.value;
+              return (
+                <button
+                  key={tf.value}
+                  type="button"
+                  onClick={() => setActiveInterval(tf.value)}
+                  className={`px-2 py-0.5 rounded-xs text-[11px] font-mono transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#f0b90b] text-[#181a20] font-bold shadow-xs'
+                      : 'text-[#848e9c] hover:text-[#eaecef] hover:bg-[#22262e]'
+                  }`}
+                  title={`Ganti timeframe chart ke ${tf.label}`}
+                >
+                  {tf.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
