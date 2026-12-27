@@ -992,19 +992,19 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
   return (
     <div className="flex-1 min-h-0 bg-[#181a20] border border-[#2b313a] rounded-xs overflow-hidden flex flex-col shadow-sm">
       {/* Top Workspace Toolbar */}
-      <div className="p-2 sm:p-2.5 border-b border-[#2b313a] bg-[#181a20] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="p-2 sm:px-2.5 sm:py-2 border-b border-[#2b313a] bg-[#181a20] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {/* Toggle Sidebar Button */}
           {onToggleSidebar && (
             <button
               onClick={onToggleSidebar}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xs text-xs font-medium border transition-colors ${
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-xs text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                 isSidebarOpen
                   ? 'bg-[#22262e] text-[#eaecef] border-[#2b313a] hover:bg-[#2b313a]'
                   : 'bg-[#f0b90b]/10 text-[#f0b90b] border-[#f0b90b]/40 hover:bg-[#f0b90b]/20'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>{isSidebarOpen ? 'Tutup Filter' : 'Buka Filter'}</span>
               {!isSidebarOpen && activeFilterCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-[#f0b90b] text-[#181a20]">
@@ -1015,8 +1015,8 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           )}
 
           {/* Quick Metrics */}
-          <div className="flex items-center gap-2 text-xs text-[#848e9c] font-mono">
-            <span>
+          <div className="flex items-center gap-1.5 text-xs text-[#848e9c] font-mono flex-wrap">
+            <span className="whitespace-nowrap shrink-0">
               Total:{' '}
               <strong className="text-[#eaecef] font-bold tabular-nums">
                 {colorFilteredCoins.length}
@@ -1031,13 +1031,13 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             {typeof confluenceCount === 'number' && confluenceCount > 0 && (
               <button
                 onClick={() => onFilterChange?.({ onlyConfluence: !filters?.onlyConfluence })}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   filters?.onlyConfluence
                     ? 'bg-[#f0b90b] text-[#181a20] border-[#f0b90b]'
                     : 'bg-[#f0b90b]/10 text-[#f0b90b] border-[#f0b90b]/30 hover:bg-[#f0b90b]/20'
                 }`}
               >
-                <Zap className="w-3 h-3 fill-current" />
+                <Zap className="w-3 h-3 fill-current shrink-0" />
                 <span>3TF: {confluenceCount}</span>
               </button>
             )}
@@ -1047,15 +1047,15 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                   const nextFilter = filters?.twoTfZoneFilter && filters.twoTfZoneFilter !== 'OFF' ? 'OFF' : 'ALL';
                   onFilterChange?.({ twoTfZoneFilter: nextFilter });
                 }}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   filters?.twoTfZoneFilter && filters.twoTfZoneFilter !== 'OFF'
                     ? 'bg-[#0ecb81] text-[#181a20] border-[#0ecb81]'
                     : 'bg-[#0ecb81]/10 text-[#0ecb81] border-[#0ecb81]/30 hover:bg-[#0ecb81]/20'
                 }`}
                 title="Filter 2TF Confluence: M5 & H1 serentak di R1-R2 / S1-S2"
               >
-                <Flame className="w-3 h-3 fill-current" />
-                <span>2TF (M5+H1): {twoTfCounts.all}</span>
+                <Flame className="w-3 h-3 fill-current shrink-0" />
+                <span>2TF: {twoTfCounts.all}</span>
               </button>
             )}
             {breakoutCounts && breakoutCounts.all > 0 && (
@@ -1064,15 +1064,15 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                   const nextFilter = filters?.breakoutFilter && filters.breakoutFilter !== 'OFF' ? 'OFF' : 'ALL';
                   onFilterChange?.({ breakoutFilter: nextFilter });
                 }}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   filters?.breakoutFilter && filters.breakoutFilter !== 'OFF'
                     ? 'bg-[#0ecb81] text-[#181a20] border-[#0ecb81]'
                     : 'bg-[#0ecb81]/10 text-[#0ecb81] border-[#0ecb81]/30 hover:bg-[#0ecb81]/20'
                 }`}
                 title="Filter Breakout Confluence: M5 > R1/S1 & 1H > P"
               >
-                <Crosshair className="w-3 h-3" />
-                <span>BO (M5&gt;R1 &amp; 1H&gt;P): {breakoutCounts.all}</span>
+                <Crosshair className="w-3 h-3 shrink-0" />
+                <span>BO: {breakoutCounts.all}</span>
               </button>
             )}
 
@@ -1081,7 +1081,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               <button
                 type="button"
                 onClick={() => setOpenBulkColorMenu((prev) => !prev)}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded-xs border text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeColorFilterCount > 0
                     ? 'bg-[#0ecb81]/15 text-[#0ecb81] border-[#0ecb81]/40'
                     : 'bg-[#1e2329] text-[#848e9c] border-[#2b313a] hover:text-[#eaecef]'
@@ -1152,7 +1152,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
         </div>
 
         {/* Right Controls: Stability + Re-sort + Time Mode + Pivot Mode + Density Switch + Page Size */}
-        <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
+        <div className="flex items-center gap-1.5 self-end sm:self-auto flex-wrap whitespace-nowrap">
           {/* Row Stability Toggle (Stabil vs Live Sort) */}
           <div className="flex items-center bg-[#12151a] rounded-xs border border-[#2b313a] p-0.5 text-xs">
             <button
