@@ -5,7 +5,12 @@ export type OhlcCandle = [number, number, number, number]; // [open, high, low, 
 
 const CACHE_TTL_MS = 60_000;
 
-export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: SparklineTf) {
+export function useSparklines(
+  symbols: string[],
+  tf1: SparklineTf,
+  tf2: SparklineTf,
+  limit: number = 40
+) {
   const [candlesMap, setCandlesMap] = useState<Map<string, OhlcCandle[]>>(new Map());
   const cacheTimeRef = useRef<Map<string, number>>(new Map());
   const inFlightRef = useRef<Set<string>>(new Set());
@@ -21,7 +26,7 @@ export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: Sparklin
 
     const toFetch = symbols.filter((sym) =>
       activeTfs.some((tf) => {
-        const key = `${sym}:${tf}`;
+        const key = `${sym}:${tf}:${limit}`;
         if (inFlightRef.current.has(key)) return false;
         const lastFetched = cacheTimeRef.current.get(key) || 0;
         return now - lastFetched > CACHE_TTL_MS;
@@ -31,7 +36,7 @@ export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: Sparklin
     if (toFetch.length === 0) return;
 
     toFetch.forEach((sym) => {
-      activeTfs.forEach((tf) => inFlightRef.current.add(`${sym}:${tf}`));
+      activeTfs.forEach((tf) => inFlightRef.current.add(`${sym}:${tf}:${limit}`));
     });
 
     const customApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
@@ -51,7 +56,7 @@ export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: Sparklin
       await Promise.all(
         chunks.map(async (chunk) => {
           try {
-            const url = `${baseUrl}?symbols=${encodeURIComponent(chunk.join(','))}&tf1=${tf1}&tf2=${tf2}`;
+            const url = `${baseUrl}?symbols=${encodeURIComponent(chunk.join(','))}&tf1=${tf1}&tf2=${tf2}&limit=${limit}`;
             const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
             if (!res.ok) return;
             const json = await res.json();
@@ -65,7 +70,7 @@ export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: Sparklin
                 if (!tfObj) continue;
                 for (const [tf, candles] of Object.entries(tfObj)) {
                   if (Array.isArray(candles) && candles.length > 1) {
-                    const key = `${sym}:${tf}`;
+                    const key = `${sym}:${tf}:${limit}`;
                     next.set(key, candles);
                     cacheTimeRef.current.set(key, fetchedAt);
                   }
@@ -77,7 +82,7 @@ export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: Sparklin
             // Silently ignore network hiccup; next cycle will retry
           } finally {
             chunk.forEach((sym) => {
-              activeTfs.forEach((tf) => inFlightRef.current.delete(`${sym}:${tf}`));
+              activeTfs.forEach((tf) => inFlightRef.current.delete(`${sym}:${tf}:${limit}`));
             });
           }
         })
@@ -87,13 +92,13 @@ export function useSparklines(symbols: string[], tf1: SparklineTf, tf2: Sparklin
     return () => {
       isMounted = false;
     };
-  }, [symbolsKey, tf1, tf2]);
+  }, [symbolsKey, tf1, tf2, limit]);
 
   const getCandles = useCallback(
     (symbol: string, tf: SparklineTf): OhlcCandle[] | undefined => {
-      return candlesMap.get(`${symbol}:${tf}`);
+      return candlesMap.get(`${symbol}:${tf}:${limit}`);
     },
-    [candlesMap]
+    [candlesMap, limit]
   );
 
   return getCandles;

@@ -2,16 +2,16 @@ const cache = new Map();
 const CACHE_TTL_MS = 60_000;
 const ALLOWED_INTERVALS = new Set(['1m', '5m', '15m', '30m', '1h', '4h', '1d']);
 
-async function fetchKlines(symbol, interval) {
-  const cacheKey = `${symbol}:${interval}`;
+async function fetchKlines(symbol, interval, limit) {
+  const cacheKey = `${symbol}:${interval}:${limit}`;
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
     return cached.candles;
   }
 
   const urls = [
-    `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=32`,
-    `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=32`,
+    `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+    `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   ];
 
   for (const url of urls) {
@@ -55,6 +55,8 @@ export default async (req) => {
   const tf2Raw = (url.searchParams.get('tf2') || '4h').toLowerCase();
   const tf1 = ALLOWED_INTERVALS.has(tf1Raw) ? tf1Raw : '1h';
   const tf2 = ALLOWED_INTERVALS.has(tf2Raw) ? tf2Raw : '4h';
+  const rawLimit = parseInt(url.searchParams.get('limit') || '40', 10);
+  const limit = Math.max(10, Math.min(120, isNaN(rawLimit) ? 40 : rawLimit));
 
   const symbols = rawSymbols
     .split(',')
@@ -67,12 +69,12 @@ export default async (req) => {
   await Promise.all(
     symbols.map(async (sym) => {
       if (tf1 === tf2) {
-        const c1 = await fetchKlines(sym, tf1);
+        const c1 = await fetchKlines(sym, tf1, limit);
         data[sym] = { [tf1]: c1 };
       } else {
         const [c1, c2] = await Promise.all([
-          fetchKlines(sym, tf1),
-          fetchKlines(sym, tf2),
+          fetchKlines(sym, tf1, limit),
+          fetchKlines(sym, tf2, limit),
         ]);
         data[sym] = { [tf1]: c1, [tf2]: c2 };
       }

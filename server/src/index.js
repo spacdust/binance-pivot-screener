@@ -85,14 +85,14 @@ const sparklineCache = new Map();
 const SPARKLINE_TTL_MS = 60_000;
 const ALLOWED_SPARKLINE_TFS = new Set(['1m', '5m', '15m', '30m', '1h', '4h', '1d']);
 
-async function fetchSparklineKlines(symbol, interval) {
-  const key = `${symbol}:${interval}`;
+async function fetchSparklineKlines(symbol, interval, limit) {
+  const key = `${symbol}:${interval}:${limit}`;
   const cached = sparklineCache.get(key);
   if (cached && Date.now() - cached.ts < SPARKLINE_TTL_MS) {
     return cached.candles;
   }
   try {
-    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=32`, {
+    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`, {
       timeoutMs: 4000,
     });
     if (resp.ok) {
@@ -122,6 +122,8 @@ app.get('/api/sparklines', async (req, res) => {
   const tf2Raw = (req.query.tf2 ? String(req.query.tf2) : '4h').toLowerCase();
   const tf1 = ALLOWED_SPARKLINE_TFS.has(tf1Raw) ? tf1Raw : '1h';
   const tf2 = ALLOWED_SPARKLINE_TFS.has(tf2Raw) ? tf2Raw : '4h';
+  const rawLimit = parseInt(req.query.limit ? String(req.query.limit) : '40', 10);
+  const limit = Math.max(10, Math.min(120, isNaN(rawLimit) ? 40 : rawLimit));
 
   const symbols = rawSymbols
     .split(',')
@@ -133,12 +135,12 @@ app.get('/api/sparklines', async (req, res) => {
   await Promise.all(
     symbols.map(async (sym) => {
       if (tf1 === tf2) {
-        const c1 = await fetchSparklineKlines(sym, tf1);
+        const c1 = await fetchSparklineKlines(sym, tf1, limit);
         data[sym] = { [tf1]: c1 };
       } else {
         const [c1, c2] = await Promise.all([
-          fetchSparklineKlines(sym, tf1),
-          fetchSparklineKlines(sym, tf2),
+          fetchSparklineKlines(sym, tf1, limit),
+          fetchSparklineKlines(sym, tf2, limit),
         ]);
         data[sym] = { [tf1]: c1, [tf2]: c2 };
       }

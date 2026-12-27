@@ -240,6 +240,21 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
       localStorage.setItem('binance_mini_tf2', tf);
     } catch (e) {}
   };
+
+  const [miniCandleCount, setMiniCandleCount] = useState<number>(() => {
+    try {
+      const saved = parseInt(localStorage.getItem('binance_mini_candle_count') || '40', 10);
+      if ([20, 32, 40, 50, 60, 80, 100].includes(saved)) return saved;
+    } catch (e) {}
+    return 40;
+  });
+
+  const handleMiniCandleCountChange = (count: number) => {
+    setMiniCandleCount(count);
+    try {
+      localStorage.setItem('binance_mini_candle_count', String(count));
+    } catch (e) {}
+  };
   const [autoResort, setAutoResort] = useState<boolean>(false);
   const [orderedSymbols, setOrderedSymbols] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(() => {
@@ -681,7 +696,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     () => paginatedCoins.map((c) => c.symbol),
     [paginatedCoins]
   );
-  const getSparkCandles = useSparklines(visibleSymbols, miniTf1, miniTf2);
+  const getSparkCandles = useSparklines(visibleSymbols, miniTf1, miniTf2, miniCandleCount);
 
   // Active filter dismissible pills
   const activePills = useMemo(() => {
@@ -1024,7 +1039,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     );
   };
 
-  const pyRow = density === 'compact' ? 'py-1.5' : 'py-2.5';
+  const pyRow = density === 'compact' ? 'py-2' : 'py-3';
 
   return (
     <div className="flex-1 min-h-0 bg-[#181a20] border border-[#2b313a] rounded-xs overflow-hidden flex flex-col shadow-sm">
@@ -1385,6 +1400,24 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             </button>
           </div>
 
+          {/* Mini Chart Candle Count Selector */}
+          <div className="flex items-center gap-1 text-xs text-[#848e9c]" title="Jumlah candle terakhir pada mini chart">
+            <span className="hidden sm:inline text-[11px]">Candle:</span>
+            <select
+              value={miniCandleCount}
+              onChange={(e) => handleMiniCandleCountChange(Number(e.target.value))}
+              className="bg-[#12151a] border border-[#2b313a] text-[#f0b90b] font-mono font-bold text-xs rounded-xs px-1.5 py-1 focus:outline-none focus:border-[#f0b90b] cursor-pointer"
+            >
+              <option value={20}>20</option>
+              <option value={32}>32</option>
+              <option value={40}>40</option>
+              <option value={50}>50</option>
+              <option value={60}>60</option>
+              <option value={80}>80</option>
+              <option value={100}>100</option>
+            </select>
+          </div>
+
           {/* Page Size Selector */}
           <div className="flex items-center gap-1.5 text-xs text-[#848e9c]">
             <span className="hidden sm:inline text-[11px]">Baris:</span>
@@ -1443,27 +1476,27 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           style={{
             minWidth: showPivotVisualizers
               ? timeMode === 'standard'
-                ? '1778px'
+                ? '1874px'
                 : timeMode === 'minutes15'
-                ? '1934px'
+                ? '2030px'
                 : timeMode === 'hours24'
-                ? '2384px'
-                : '1886px'
+                ? '2480px'
+                : '1982px'
               : timeMode === 'standard'
-              ? '1238px'
+              ? '1334px'
               : timeMode === 'minutes15'
-              ? '1394px'
+              ? '1490px'
               : timeMode === 'hours24'
-              ? '1844px'
-              : '1346px',
+              ? '1940px'
+              : '1442px',
           }}
         >
           {/* Rigid colgroup definitions to lock column widths in concrete */}
           <colgroup>
             <col className="w-[42px]" />
             <col className="w-[195px]" />
-            <col className="w-[120px]" />
-            <col className="w-[120px]" />
+            <col className="w-[168px]" />
+            <col className="w-[168px]" />
             <col className="w-[115px]" />
             {timeMode === 'standard' ? (
               <>
@@ -1542,8 +1575,8 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
 
               {/* Mini Chart Columns: Switchable TF Candlestick Sparklines */}
               <th
-                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
-                title="Pilih Timeframe Mini Chart 1"
+                className="py-1.5 px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden"
+                title={`Pilih Timeframe Mini Chart 1 (${miniCandleCount} candle)`}
               >
                 <div className="inline-flex items-center justify-center gap-1">
                   <span className="text-[10px] text-[#848e9c]">Chart</span>
@@ -1563,8 +1596,8 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 </div>
               </th>
               <th
-                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
-                title="Pilih Timeframe Mini Chart 2"
+                className="py-1.5 px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden"
+                title={`Pilih Timeframe Mini Chart 2 (${miniCandleCount} candle)`}
               >
                 <div className="inline-flex items-center justify-center gap-1">
                   <span className="text-[10px] text-[#848e9c]">Chart</span>
@@ -1835,7 +1868,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                     </td>
 
                     {/* Mini Chart Pattern Columns: Switchable TF Candlesticks */}
-                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden`}>
                       <MiniSparkline
                         candles={candles1}
                         fallbackCloses={fallback1}
@@ -1843,7 +1876,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                         compact={density === 'compact'}
                       />
                     </td>
-                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden`}>
                       <MiniSparkline
                         candles={candles2}
                         fallbackCloses={fallback2}

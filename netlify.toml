@@ -10,14 +10,13 @@
     "client/src/data/binance-asset-logos.json"
   ]
 
+[[edge_functions]]
+  path = "/api/sparklines"
+  function = "sparklines"
+
 [[redirects]]
   from = "/api/screener"
   to = "/.netlify/functions/screener"
-  status = 200
-
-[[redirects]]
-  from = "/api/sparklines"
-  to = "/.netlify/functions/sparklines"
   status = 200
 
 [[redirects]]

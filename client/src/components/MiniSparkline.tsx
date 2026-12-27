@@ -15,10 +15,10 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   compact = false,
 }) => {
   const gradId = useId();
-  const width = 108;
-  const height = compact ? 30 : 35;
-  const padX = 2.5;
-  const padY = 3.5;
+  const width = 156;
+  const height = compact ? 38 : 44;
+  const padX = 3;
+  const padY = 4;
 
   const hasRealOhlc = Boolean(candles && candles.length > 1);
   const hasFallback = Boolean(!hasRealOhlc && fallbackCloses && fallbackCloses.length > 1);
@@ -110,7 +110,7 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   const pct = firstOpen !== 0 ? ((lastClose - firstOpen) / firstOpen) * 100 : 0;
 
   const step = innerW / resolvedCandles.length;
-  const bodyW = Math.max(1.4, Math.min(3.2, step * 0.68));
+  const bodyW = Math.max(1.2, Math.min(4.2, step * 0.68));
 
   const toY = (price: number) => padY + (1 - (price - min) / range) * innerH;
   const lastY = toY(lastClose);
