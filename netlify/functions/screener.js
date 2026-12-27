@@ -1,9 +1,5 @@
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 let cachedCoins = null;
 
@@ -12,8 +8,7 @@ function loadCoins() {
   const candidates = [
     path.join(process.cwd(), 'client', 'src', 'data', 'screener-cache.json'),
     path.join(process.cwd(), 'server', 'src', 'data', 'screener-cache.json'),
-    path.join(__dirname, '..', '..', 'client', 'src', 'data', 'screener-cache.json'),
-    path.join(__dirname, '..', '..', 'server', 'src', 'data', 'screener-cache.json'),
+    path.join(process.cwd(), 'src', 'data', 'screener-cache.json'),
   ];
   for (const p of candidates) {
     try {
