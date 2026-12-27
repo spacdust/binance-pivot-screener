@@ -1777,40 +1777,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 const formattedVol = formatVolume(coin.volume24h);
                 const isFavorite = favorites.has(coin.symbol);
 
-                const buildFallbackCloses = (tf: SparklineTf): number[] => {
-                  const b = coin.baselines as Record<string, number | undefined> | undefined;
-                  if (!b) return [];
-                  const pts: number[] = [];
-                  if (tf === '1m') {
-                    for (let m = 15; m >= 1; m--) {
-                      const v = b[`open${m}m`];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  } else if (tf === '5m') {
-                    for (let m = 55; m >= 5; m -= 5) {
-                      const v = b[`open${m}m`];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  } else if (tf === '15m') {
-                    for (const m of [55, 45, 30, 15]) {
-                      const v = b[`open${m}m`];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  } else if (tf === '30m') {
-                    for (const k of ['open1h', 'open30m']) {
-                      const v = b[k];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  } else if (tf === '1h' || tf === '4h' || tf === '1d') {
-                    for (let h = 24; h >= 1; h--) {
-                      const v = b[`open${h}h`];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  }
-                  if (coin.price > 0) pts.push(coin.price);
-                  return pts;
-                };
-
                 return (
                   <tr
                     key={coin.symbol}
@@ -1927,7 +1893,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                       <>
                         {miniTfs.map((tfVal, colIdx) => {
                           const cData = getSparkCandles(coin.symbol, tfVal);
-                          const fCloses = !cData ? buildFallbackCloses(tfVal) : undefined;
                           return (
                             <td
                               key={colIdx}
@@ -1935,7 +1900,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                             >
                               <MiniSparkline
                                 candles={cData}
-                                fallbackCloses={fCloses}
                                 tfLabel={tfVal.toUpperCase()}
                                 compact={density === 'compact'}
                               />

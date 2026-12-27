@@ -16,7 +16,7 @@ async function fetchKlines(symbol, interval, limit) {
 
   for (const url of urls) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2800) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
       if (!res.ok) continue;
       const rows = await res.json();
       if (Array.isArray(rows) && rows.length > 0) {
