@@ -12,10 +12,10 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   compact = false,
 }) => {
   const gradId = useId();
-  const width = 76;
-  const height = compact ? 24 : 28;
-  const padX = 2.5;
-  const padY = 3;
+  const width = 104;
+  const height = compact ? 30 : 34;
+  const padX = 3;
+  const padY = 4;
 
   if (!data || data.length < 2) {
     return (
@@ -24,7 +24,7 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
         style={{ width: `${width}px`, height: `${height}px` }}
         title={`Memuat pola ${tfLabel}...`}
       >
-        <div className="w-10 h-[2px] rounded-full bg-[#2b313a] animate-pulse" />
+        <div className="w-14 h-[2px] rounded-full bg-[#2b313a] animate-pulse" />
       </div>
     );
   }
@@ -41,7 +41,11 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   const innerW = width - padX * 2;
   const innerH = height - padY * 2;
 
+  let maxIdx = 0;
+  let minIdx = 0;
   const points = data.map((val, idx) => {
+    if (val > data[maxIdx]) maxIdx = idx;
+    if (val < data[minIdx]) minIdx = idx;
     const x = padX + (idx / (data.length - 1)) * innerW;
     const y = padY + (1 - (val - min) / range) * innerH;
     return { x, y };
@@ -56,13 +60,15 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   ].join(' ');
 
   const lastPt = points[points.length - 1];
+  const highPt = points[maxIdx];
+  const lowPt = points[minIdx];
   const startY = points[0].y;
 
   return (
     <div
-      className="mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/70 border border-[#2b313a]/60 hover:border-[#474d57] transition-colors"
+      className="relative mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/80 border border-[#2b313a]/70 hover:border-[#474d57] transition-colors overflow-hidden"
       style={{ width: `${width}px`, height: `${height}px` }}
-      title={`Pola ${tfLabel} (${data.length} candle): ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}
+      title={`Pola ${tfLabel} (${data.length} candle): ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% | High/Low swing terlihat`}
     >
       <svg
         width={width}
@@ -72,38 +78,51 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
+            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.30" />
             <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
           </linearGradient>
         </defs>
 
-        {/* Subtle baseline from start price */}
+        {/* Subtle horizontal mid-grid + start baseline */}
+        <line
+          x1={padX}
+          y1={height / 2}
+          x2={width - padX}
+          y2={height / 2}
+          stroke="#2b313a"
+          strokeWidth="0.6"
+          opacity="0.45"
+        />
         <line
           x1={padX}
           y1={startY}
           x2={width - padX}
           y2={startY}
           stroke="#474d57"
-          strokeWidth="0.75"
+          strokeWidth="0.8"
           strokeDasharray="2 2"
-          opacity="0.55"
+          opacity="0.65"
         />
 
-        {/* Soft area fill for high-visibility pattern recognition */}
+        {/* Area fill */}
         <path d={areaPath} fill={`url(#${gradId})`} />
 
-        {/* Bold high-contrast trend line */}
+        {/* Detailed crisp trend line */}
         <polyline
           fill="none"
           stroke={strokeColor}
-          strokeWidth="2"
+          strokeWidth="1.75"
           strokeLinecap="round"
           strokeLinejoin="round"
           points={linePoints}
         />
 
+        {/* Swing High & Swing Low micro markers for pattern clarity */}
+        <circle cx={highPt.x} cy={highPt.y} r="1.5" fill="#0ecb81" opacity="0.85" />
+        <circle cx={lowPt.x} cy={lowPt.y} r="1.5" fill="#f6465d" opacity="0.85" />
+
         {/* Highlighted current candle endpoint */}
-        <circle cx={lastPt.x} cy={lastPt.y} r="2.2" fill={strokeColor} />
+        <circle cx={lastPt.x} cy={lastPt.y} r="2.3" fill={strokeColor} stroke="#12151a" strokeWidth="0.7" />
       </svg>
     </div>
   );

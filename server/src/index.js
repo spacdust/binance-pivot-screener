@@ -91,7 +91,7 @@ async function fetchSparklineKlines(symbol, interval) {
     return cached.closes;
   }
   try {
-    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=28`, {
+    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=48`, {
       timeoutMs: 4000,
     });
     if (resp.ok) {

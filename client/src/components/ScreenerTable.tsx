@@ -1414,27 +1414,27 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           style={{
             minWidth: showPivotVisualizers
               ? timeMode === 'standard'
-                ? '1714px'
+                ? '1770px'
                 : timeMode === 'minutes15'
-                ? '1870px'
+                ? '1926px'
                 : timeMode === 'hours24'
-                ? '2320px'
-                : '1822px'
+                ? '2376px'
+                : '1878px'
               : timeMode === 'standard'
-              ? '1174px'
+              ? '1230px'
               : timeMode === 'minutes15'
-              ? '1330px'
+              ? '1386px'
               : timeMode === 'hours24'
-              ? '1780px'
-              : '1282px',
+              ? '1836px'
+              : '1338px',
           }}
         >
           {/* Rigid colgroup definitions to lock column widths in concrete */}
           <colgroup>
             <col className="w-[42px]" />
             <col className="w-[195px]" />
-            <col className="w-[88px]" />
-            <col className="w-[88px]" />
+            <col className="w-[116px]" />
+            <col className="w-[116px]" />
             <col className="w-[115px]" />
             {timeMode === 'standard' ? (
               <>
@@ -1513,14 +1513,14 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
 
               {/* Mini Chart Columns: 1H & 4H Pattern Sparklines */}
               <th
-                className="py-2 px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden"
-                title="Pola Mini Chart Timeframe 1 Jam (28 candle terakhir)"
+                className="py-2 px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden"
+                title="Pola Mini Chart Timeframe 1 Jam (48 candle terakhir)"
               >
                 Pola 1J
               </th>
               <th
-                className="py-2 px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden"
-                title="Pola Mini Chart Timeframe 4 Jam (28 candle terakhir)"
+                className="py-2 px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden"
+                title="Pola Mini Chart Timeframe 4 Jam (48 candle terakhir)"
               >
                 Pola 4J
               </th>
@@ -1643,6 +1643,32 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 const formattedVol = formatVolume(coin.volume24h);
                 const isFavorite = favorites.has(coin.symbol);
 
+                const sparkData = sparklinesMap.get(coin.symbol);
+                const buildFallback1h = (): number[] => {
+                  const b = coin.baselines as Record<string, number | undefined> | undefined;
+                  if (!b) return [];
+                  const pts: number[] = [];
+                  for (let h = 24; h >= 1; h--) {
+                    const v = b[`open${h}h`];
+                    if (typeof v === 'number' && v > 0) pts.push(v);
+                  }
+                  if (coin.price > 0) pts.push(coin.price);
+                  return pts;
+                };
+                const buildFallback4h = (): number[] => {
+                  const b = coin.baselines as Record<string, number | undefined> | undefined;
+                  if (!b) return [];
+                  const pts: number[] = [];
+                  for (let h = 24; h >= 4; h -= 4) {
+                    const v = b[`open${h}h`];
+                    if (typeof v === 'number' && v > 0) pts.push(v);
+                  }
+                  if (coin.price > 0) pts.push(coin.price);
+                  return pts;
+                };
+                const spark1h = sparkData?.h1 && sparkData.h1.length > 1 ? sparkData.h1 : buildFallback1h();
+                const spark4h = sparkData?.h4 && sparkData.h4.length > 1 ? sparkData.h4 : buildFallback4h();
+
                 return (
                   <tr
                     key={coin.symbol}
@@ -1738,16 +1764,16 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                     </td>
 
                     {/* Mini Chart Pattern Columns: 1H & 4H */}
-                    <td className={`${pyRow} px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden`}>
                       <MiniSparkline
-                        data={sparklinesMap.get(coin.symbol)?.h1}
+                        data={spark1h}
                         tfLabel="1J"
                         compact={density === 'compact'}
                       />
                     </td>
-                    <td className={`${pyRow} px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden`}>
                       <MiniSparkline
-                        data={sparklinesMap.get(coin.symbol)?.h4}
+                        data={spark4h}
                         tfLabel="4J"
                         compact={density === 'compact'}
                       />
