@@ -1726,18 +1726,8 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                       const v = b[k];
                       if (typeof v === 'number' && v > 0) pts.push(v);
                     }
-                  } else if (tf === '1h') {
+                  } else if (tf === '1h' || tf === '4h' || tf === '1d') {
                     for (let h = 24; h >= 1; h--) {
-                      const v = b[`open${h}h`];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  } else if (tf === '4h') {
-                    for (let h = 24; h >= 4; h -= 4) {
-                      const v = b[`open${h}h`];
-                      if (typeof v === 'number' && v > 0) pts.push(v);
-                    }
-                  } else if (tf === '1d') {
-                    for (const h of [24, 18, 12, 6]) {
                       const v = b[`open${h}h`];
                       if (typeof v === 'number' && v > 0) pts.push(v);
                     }

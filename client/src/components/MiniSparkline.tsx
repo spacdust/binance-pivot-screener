@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { OhlcCandle } from '../hooks/useSparklines';
 
 interface MiniSparklineProps {
@@ -14,23 +14,16 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   tfLabel,
   compact = false,
 }) => {
+  const gradId = useId();
   const width = 108;
   const height = compact ? 30 : 35;
   const padX = 2.5;
   const padY = 3.5;
 
-  // Use real OHLC candles if available, otherwise synthesize OHLC from close prices
-  let resolvedCandles: OhlcCandle[] = [];
-  if (candles && candles.length > 1) {
-    resolvedCandles = candles;
-  } else if (fallbackCloses && fallbackCloses.length > 1) {
-    resolvedCandles = fallbackCloses.slice(1).map((c, idx) => {
-      const o = fallbackCloses[idx];
-      return [o, Math.max(o, c), Math.min(o, c), c];
-    });
-  }
+  const hasRealOhlc = Boolean(candles && candles.length > 1);
+  const hasFallback = Boolean(!hasRealOhlc && fallbackCloses && fallbackCloses.length > 1);
 
-  if (resolvedCandles.length < 2) {
+  if (!hasRealOhlc && !hasFallback) {
     return (
       <div
         className="mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/70 border border-[#2b313a]/60"
@@ -42,6 +35,67 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
     );
   }
 
+  const innerW = width - padX * 2;
+  const innerH = height - padY * 2;
+
+  // Fallback smooth Area/Line chart when only close prices exist (e.g., Futures-only contracts on US-hosted serverless)
+  if (!hasRealOhlc && fallbackCloses) {
+    const min = Math.min(...fallbackCloses);
+    const max = Math.max(...fallbackCloses);
+    const range = max - min || 1;
+    const first = fallbackCloses[0];
+    const last = fallbackCloses[fallbackCloses.length - 1];
+    const isUp = last >= first;
+    const pct = first !== 0 ? ((last - first) / first) * 100 : 0;
+    const color = isUp ? '#0ecb81' : '#f6465d';
+
+    const pts = fallbackCloses.map((v, idx) => ({
+      x: padX + (idx / (fallbackCloses.length - 1)) * innerW,
+      y: padY + (1 - (v - min) / range) * innerH,
+    }));
+    const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const areaPath = [
+      `M ${pts[0].x.toFixed(1)} ${height - 1}`,
+      ...pts.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`),
+      `L ${pts[pts.length - 1].x.toFixed(1)} ${height - 1}`,
+      'Z',
+    ].join(' ');
+    const lastPt = pts[pts.length - 1];
+
+    return (
+      <div
+        className="relative mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/90 border border-[#2b313a]/80 hover:border-[#474d57] transition-colors overflow-hidden"
+        style={{ width: `${width}px`, height: `${height}px` }}
+        title={`Tren ${tfLabel} (${fallbackCloses.length} titik): ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}
+      >
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block">
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+              <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          <line x1={0} y1={height * 0.33} x2={width} y2={height * 0.33} stroke="#2b313a" strokeWidth="0.5" opacity="0.4" />
+          <line x1={0} y1={height * 0.66} x2={width} y2={height * 0.66} stroke="#2b313a" strokeWidth="0.5" opacity="0.4" />
+          <line
+            x1={padX}
+            y1={lastPt.y}
+            x2={width - padX}
+            y2={lastPt.y}
+            stroke={color}
+            strokeWidth="0.7"
+            strokeDasharray="2 2"
+            opacity="0.55"
+          />
+          <path d={areaPath} fill={`url(#${gradId})`} />
+          <polyline fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" points={linePts} />
+          <circle cx={lastPt.x} cy={lastPt.y} r="1.8" fill={color} />
+        </svg>
+      </div>
+    );
+  }
+
+  const resolvedCandles = candles!;
   let min = Infinity;
   let max = -Infinity;
   for (const [, h, l] of resolvedCandles) {
@@ -55,8 +109,6 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   const isOverallUp = lastClose >= firstOpen;
   const pct = firstOpen !== 0 ? ((lastClose - firstOpen) / firstOpen) * 100 : 0;
 
-  const innerW = width - padX * 2;
-  const innerH = height - padY * 2;
   const step = innerW / resolvedCandles.length;
   const bodyW = Math.max(1.4, Math.min(3.2, step * 0.68));
 
@@ -106,24 +158,8 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
 
           return (
             <g key={idx}>
-              {/* Wick (High - Low) */}
-              <line
-                x1={cx}
-                y1={yHigh}
-                x2={cx}
-                y2={yLow}
-                stroke={color}
-                strokeWidth="0.9"
-              />
-              {/* Candle Body (Open - Close) */}
-              <rect
-                x={cx - bodyW / 2}
-                y={bodyTop}
-                width={bodyW}
-                height={bodyHeight}
-                fill={color}
-                rx="0.3"
-              />
+              <line x1={cx} y1={yHigh} x2={cx} y2={yLow} stroke={color} strokeWidth="0.9" />
+              <rect x={cx - bodyW / 2} y={bodyTop} width={bodyW} height={bodyHeight} fill={color} rx="0.3" />
             </g>
           );
         })}
