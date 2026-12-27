@@ -1,0 +1,36 @@
+[build]
+  command = "npm run build"
+  publish = "client/dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  included_files = [
+    "client/src/data/screener-cache.json",
+    "client/src/data/binance-asset-logos.json"
+  ]
+
+[[redirects]]
+  from = "/api/screener"
+  to = "/.netlify/functions/screener"
+  status = 200
+
+[[redirects]]
+  from = "/api/asset-logos"
+  to = "/.netlify/functions/asset-logos"
+  status = 200
+
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+
+[[redirects]]
+  from = "/api/logo/:symbol"
+  to = "/.netlify/functions/logo?symbol=:symbol"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
