@@ -15,9 +15,9 @@ export const MiniSparkline: React.FC<MiniSparklineProps> = ({
   compact = false,
 }) => {
   const gradId = useId();
-  const width = 156;
-  const height = compact ? 38 : 44;
-  const padX = 3;
+  const width = 108;
+  const height = compact ? 50 : 58;
+  const padX = 2.5;
   const padY = 4;
 
   const hasRealOhlc = Boolean(candles && candles.length > 1);

@@ -1476,27 +1476,27 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           style={{
             minWidth: showPivotVisualizers
               ? timeMode === 'standard'
-                ? '1874px'
+                ? '1778px'
                 : timeMode === 'minutes15'
-                ? '2030px'
+                ? '1934px'
                 : timeMode === 'hours24'
-                ? '2480px'
-                : '1982px'
+                ? '2384px'
+                : '1886px'
               : timeMode === 'standard'
-              ? '1334px'
+              ? '1238px'
               : timeMode === 'minutes15'
-              ? '1490px'
+              ? '1394px'
               : timeMode === 'hours24'
-              ? '1940px'
-              : '1442px',
+              ? '1844px'
+              : '1346px',
           }}
         >
           {/* Rigid colgroup definitions to lock column widths in concrete */}
           <colgroup>
             <col className="w-[42px]" />
             <col className="w-[195px]" />
-            <col className="w-[168px]" />
-            <col className="w-[168px]" />
+            <col className="w-[120px]" />
+            <col className="w-[120px]" />
             <col className="w-[115px]" />
             {timeMode === 'standard' ? (
               <>
@@ -1575,7 +1575,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
 
               {/* Mini Chart Columns: Switchable TF Candlestick Sparklines */}
               <th
-                className="py-1.5 px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden"
+                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
                 title={`Pilih Timeframe Mini Chart 1 (${miniCandleCount} candle)`}
               >
                 <div className="inline-flex items-center justify-center gap-1">
@@ -1596,7 +1596,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 </div>
               </th>
               <th
-                className="py-1.5 px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden"
+                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
                 title={`Pilih Timeframe Mini Chart 2 (${miniCandleCount} candle)`}
               >
                 <div className="inline-flex items-center justify-center gap-1">
@@ -1868,7 +1868,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                     </td>
 
                     {/* Mini Chart Pattern Columns: Switchable TF Candlesticks */}
-                    <td className={`${pyRow} px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
                       <MiniSparkline
                         candles={candles1}
                         fallbackCloses={fallback1}
@@ -1876,7 +1876,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                         compact={density === 'compact'}
                       />
                     </td>
-                    <td className={`${pyRow} px-1 w-[168px] min-w-[168px] max-w-[168px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
                       <MiniSparkline
                         candles={candles2}
                         fallbackCloses={fallback2}
