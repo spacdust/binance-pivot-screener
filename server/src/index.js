@@ -83,24 +83,32 @@ app.get('/api/coins/:symbol', (req, res) => {
 
 const sparklineCache = new Map();
 const SPARKLINE_TTL_MS = 60_000;
+const ALLOWED_SPARKLINE_TFS = new Set(['1m', '5m', '15m', '30m', '1h', '4h', '1d']);
 
 async function fetchSparklineKlines(symbol, interval) {
   const key = `${symbol}:${interval}`;
   const cached = sparklineCache.get(key);
   if (cached && Date.now() - cached.ts < SPARKLINE_TTL_MS) {
-    return cached.closes;
+    return cached.candles;
   }
   try {
-    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=48`, {
+    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=32`, {
       timeoutMs: 4000,
     });
     if (resp.ok) {
       const rows = await resp.json();
       if (Array.isArray(rows) && rows.length > 0) {
-        const closes = rows.map((r) => parseFloat(r[4])).filter((n) => !isNaN(n));
-        if (closes.length > 1) {
-          sparklineCache.set(key, { closes, ts: Date.now() });
-          return closes;
+        const candles = rows
+          .map((r) => [
+            parseFloat(r[1]),
+            parseFloat(r[2]),
+            parseFloat(r[3]),
+            parseFloat(r[4]),
+          ])
+          .filter((c) => c.every((n) => !isNaN(n)));
+        if (candles.length > 1) {
+          sparklineCache.set(key, { candles, ts: Date.now() });
+          return candles;
         }
       }
     }
@@ -110,6 +118,11 @@ async function fetchSparklineKlines(symbol, interval) {
 
 app.get('/api/sparklines', async (req, res) => {
   const rawSymbols = req.query.symbols ? String(req.query.symbols) : '';
+  const tf1Raw = (req.query.tf1 ? String(req.query.tf1) : '1h').toLowerCase();
+  const tf2Raw = (req.query.tf2 ? String(req.query.tf2) : '4h').toLowerCase();
+  const tf1 = ALLOWED_SPARKLINE_TFS.has(tf1Raw) ? tf1Raw : '1h';
+  const tf2 = ALLOWED_SPARKLINE_TFS.has(tf2Raw) ? tf2Raw : '4h';
+
   const symbols = rawSymbols
     .split(',')
     .map((s) => s.trim().toUpperCase())
@@ -119,11 +132,16 @@ app.get('/api/sparklines', async (req, res) => {
   const data = {};
   await Promise.all(
     symbols.map(async (sym) => {
-      const [h1, h4] = await Promise.all([
-        fetchSparklineKlines(sym, '1h'),
-        fetchSparklineKlines(sym, '4h'),
-      ]);
-      data[sym] = { h1, h4 };
+      if (tf1 === tf2) {
+        const c1 = await fetchSparklineKlines(sym, tf1);
+        data[sym] = { [tf1]: c1 };
+      } else {
+        const [c1, c2] = await Promise.all([
+          fetchSparklineKlines(sym, tf1),
+          fetchSparklineKlines(sym, tf2),
+        ]);
+        data[sym] = { [tf1]: c1, [tf2]: c2 };
+      }
     })
   );
 

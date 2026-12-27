@@ -3,7 +3,7 @@ import { CoinData, FilterState, SelectedTimeframe, TopMoverCategory, TwoTfCounts
 import { PivotVisualizer, PivotVisualStyle } from './PivotVisualizer';
 import { CoinIcon } from './CoinIcon';
 import { MiniSparkline } from './MiniSparkline';
-import { useSparklines } from '../hooks/useSparklines';
+import { useSparklines, SparklineTf } from '../hooks/useSparklines';
 import {
   ArrowUpDown,
   ArrowUp,
@@ -209,6 +209,35 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     setTimeMode(mode);
     try {
       localStorage.setItem('binance_time_mode', mode);
+    } catch (e) {}
+  };
+
+  const VALID_MINI_TFS: SparklineTf[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
+  const [miniTf1, setMiniTf1] = useState<SparklineTf>(() => {
+    try {
+      const saved = localStorage.getItem('binance_mini_tf1') as SparklineTf;
+      if (VALID_MINI_TFS.includes(saved)) return saved;
+    } catch (e) {}
+    return '1h';
+  });
+  const [miniTf2, setMiniTf2] = useState<SparklineTf>(() => {
+    try {
+      const saved = localStorage.getItem('binance_mini_tf2') as SparklineTf;
+      if (VALID_MINI_TFS.includes(saved)) return saved;
+    } catch (e) {}
+    return '4h';
+  });
+
+  const handleMiniTf1Change = (tf: SparklineTf) => {
+    setMiniTf1(tf);
+    try {
+      localStorage.setItem('binance_mini_tf1', tf);
+    } catch (e) {}
+  };
+  const handleMiniTf2Change = (tf: SparklineTf) => {
+    setMiniTf2(tf);
+    try {
+      localStorage.setItem('binance_mini_tf2', tf);
     } catch (e) {}
   };
   const [autoResort, setAutoResort] = useState<boolean>(false);
@@ -652,7 +681,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     () => paginatedCoins.map((c) => c.symbol),
     [paginatedCoins]
   );
-  const sparklinesMap = useSparklines(visibleSymbols);
+  const getSparkCandles = useSparklines(visibleSymbols, miniTf1, miniTf2);
 
   // Active filter dismissible pills
   const activePills = useMemo(() => {
@@ -1414,27 +1443,27 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           style={{
             minWidth: showPivotVisualizers
               ? timeMode === 'standard'
-                ? '1770px'
+                ? '1778px'
                 : timeMode === 'minutes15'
-                ? '1926px'
+                ? '1934px'
                 : timeMode === 'hours24'
-                ? '2376px'
-                : '1878px'
+                ? '2384px'
+                : '1886px'
               : timeMode === 'standard'
-              ? '1230px'
+              ? '1238px'
               : timeMode === 'minutes15'
-              ? '1386px'
+              ? '1394px'
               : timeMode === 'hours24'
-              ? '1836px'
-              : '1338px',
+              ? '1844px'
+              : '1346px',
           }}
         >
           {/* Rigid colgroup definitions to lock column widths in concrete */}
           <colgroup>
             <col className="w-[42px]" />
             <col className="w-[195px]" />
-            <col className="w-[116px]" />
-            <col className="w-[116px]" />
+            <col className="w-[120px]" />
+            <col className="w-[120px]" />
             <col className="w-[115px]" />
             {timeMode === 'standard' ? (
               <>
@@ -1511,18 +1540,48 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 </div>
               </th>
 
-              {/* Mini Chart Columns: 1H & 4H Pattern Sparklines */}
+              {/* Mini Chart Columns: Switchable TF Candlestick Sparklines */}
               <th
-                className="py-2 px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden"
-                title="Pola Mini Chart Timeframe 1 Jam (48 candle terakhir)"
+                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
+                title="Pilih Timeframe Mini Chart 1"
               >
-                Pola 1J
+                <div className="inline-flex items-center justify-center gap-1">
+                  <span className="text-[10px] text-[#848e9c]">Chart</span>
+                  <select
+                    value={miniTf1}
+                    onChange={(e) => handleMiniTf1Change(e.target.value as SparklineTf)}
+                    className="bg-[#12151a] border border-[#2b313a] hover:border-[#f0b90b] text-[#f0b90b] text-[10px] font-mono font-bold rounded-xs px-1 py-0.5 focus:outline-none cursor-pointer"
+                  >
+                    <option value="1m">1M</option>
+                    <option value="5m">5M</option>
+                    <option value="15m">15M</option>
+                    <option value="30m">30M</option>
+                    <option value="1h">1J</option>
+                    <option value="4h">4J</option>
+                    <option value="1d">1D</option>
+                  </select>
+                </div>
               </th>
               <th
-                className="py-2 px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden"
-                title="Pola Mini Chart Timeframe 4 Jam (48 candle terakhir)"
+                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
+                title="Pilih Timeframe Mini Chart 2"
               >
-                Pola 4J
+                <div className="inline-flex items-center justify-center gap-1">
+                  <span className="text-[10px] text-[#848e9c]">Chart</span>
+                  <select
+                    value={miniTf2}
+                    onChange={(e) => handleMiniTf2Change(e.target.value as SparklineTf)}
+                    className="bg-[#12151a] border border-[#2b313a] hover:border-[#f0b90b] text-[#f0b90b] text-[10px] font-mono font-bold rounded-xs px-1 py-0.5 focus:outline-none cursor-pointer"
+                  >
+                    <option value="1m">1M</option>
+                    <option value="5m">5M</option>
+                    <option value="15m">15M</option>
+                    <option value="30m">30M</option>
+                    <option value="1h">1J</option>
+                    <option value="4h">4J</option>
+                    <option value="1d">1D</option>
+                  </select>
+                </div>
               </th>
 
               {/* Unfrozen Column 3: Harga Terakhir */}
@@ -1643,31 +1702,53 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 const formattedVol = formatVolume(coin.volume24h);
                 const isFavorite = favorites.has(coin.symbol);
 
-                const sparkData = sparklinesMap.get(coin.symbol);
-                const buildFallback1h = (): number[] => {
+                const buildFallbackCloses = (tf: SparklineTf): number[] => {
                   const b = coin.baselines as Record<string, number | undefined> | undefined;
                   if (!b) return [];
                   const pts: number[] = [];
-                  for (let h = 24; h >= 1; h--) {
-                    const v = b[`open${h}h`];
-                    if (typeof v === 'number' && v > 0) pts.push(v);
+                  if (tf === '1m') {
+                    for (let m = 15; m >= 1; m--) {
+                      const v = b[`open${m}m`];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
+                  } else if (tf === '5m') {
+                    for (let m = 55; m >= 5; m -= 5) {
+                      const v = b[`open${m}m`];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
+                  } else if (tf === '15m') {
+                    for (const m of [55, 45, 30, 15]) {
+                      const v = b[`open${m}m`];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
+                  } else if (tf === '30m') {
+                    for (const k of ['open1h', 'open30m']) {
+                      const v = b[k];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
+                  } else if (tf === '1h') {
+                    for (let h = 24; h >= 1; h--) {
+                      const v = b[`open${h}h`];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
+                  } else if (tf === '4h') {
+                    for (let h = 24; h >= 4; h -= 4) {
+                      const v = b[`open${h}h`];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
+                  } else if (tf === '1d') {
+                    for (const h of [24, 18, 12, 6]) {
+                      const v = b[`open${h}h`];
+                      if (typeof v === 'number' && v > 0) pts.push(v);
+                    }
                   }
                   if (coin.price > 0) pts.push(coin.price);
                   return pts;
                 };
-                const buildFallback4h = (): number[] => {
-                  const b = coin.baselines as Record<string, number | undefined> | undefined;
-                  if (!b) return [];
-                  const pts: number[] = [];
-                  for (let h = 24; h >= 4; h -= 4) {
-                    const v = b[`open${h}h`];
-                    if (typeof v === 'number' && v > 0) pts.push(v);
-                  }
-                  if (coin.price > 0) pts.push(coin.price);
-                  return pts;
-                };
-                const spark1h = sparkData?.h1 && sparkData.h1.length > 1 ? sparkData.h1 : buildFallback1h();
-                const spark4h = sparkData?.h4 && sparkData.h4.length > 1 ? sparkData.h4 : buildFallback4h();
+                const candles1 = getSparkCandles(coin.symbol, miniTf1);
+                const candles2 = getSparkCandles(coin.symbol, miniTf2);
+                const fallback1 = !candles1 ? buildFallbackCloses(miniTf1) : undefined;
+                const fallback2 = !candles2 ? buildFallbackCloses(miniTf2) : undefined;
 
                 return (
                   <tr
@@ -1763,18 +1844,20 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                       </div>
                     </td>
 
-                    {/* Mini Chart Pattern Columns: 1H & 4H */}
-                    <td className={`${pyRow} px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden`}>
+                    {/* Mini Chart Pattern Columns: Switchable TF Candlesticks */}
+                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
                       <MiniSparkline
-                        data={spark1h}
-                        tfLabel="1J"
+                        candles={candles1}
+                        fallbackCloses={fallback1}
+                        tfLabel={miniTf1.toUpperCase()}
                         compact={density === 'compact'}
                       />
                     </td>
-                    <td className={`${pyRow} px-1 w-[116px] min-w-[116px] max-w-[116px] text-center overflow-hidden`}>
+                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
                       <MiniSparkline
-                        data={spark4h}
-                        tfLabel="4J"
+                        candles={candles2}
+                        fallbackCloses={fallback2}
+                        tfLabel={miniTf2.toUpperCase()}
                         compact={density === 'compact'}
                       />
                     </td>

@@ -1,128 +1,135 @@
-import React, { useId } from 'react';
+import React from 'react';
+import { OhlcCandle } from '../hooks/useSparklines';
 
 interface MiniSparklineProps {
-  data?: number[];
+  candles?: OhlcCandle[];
+  fallbackCloses?: number[];
   tfLabel: string;
   compact?: boolean;
 }
 
 export const MiniSparkline: React.FC<MiniSparklineProps> = ({
-  data,
+  candles,
+  fallbackCloses,
   tfLabel,
   compact = false,
 }) => {
-  const gradId = useId();
-  const width = 104;
-  const height = compact ? 30 : 34;
-  const padX = 3;
-  const padY = 4;
+  const width = 108;
+  const height = compact ? 30 : 35;
+  const padX = 2.5;
+  const padY = 3.5;
 
-  if (!data || data.length < 2) {
+  // Use real OHLC candles if available, otherwise synthesize OHLC from close prices
+  let resolvedCandles: OhlcCandle[] = [];
+  if (candles && candles.length > 1) {
+    resolvedCandles = candles;
+  } else if (fallbackCloses && fallbackCloses.length > 1) {
+    resolvedCandles = fallbackCloses.slice(1).map((c, idx) => {
+      const o = fallbackCloses[idx];
+      return [o, Math.max(o, c), Math.min(o, c), c];
+    });
+  }
+
+  if (resolvedCandles.length < 2) {
     return (
       <div
-        className="mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/60 border border-[#2b313a]/50"
+        className="mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/70 border border-[#2b313a]/60"
         style={{ width: `${width}px`, height: `${height}px` }}
-        title={`Memuat pola ${tfLabel}...`}
+        title={`Memuat chart mini ${tfLabel}...`}
       >
         <div className="w-14 h-[2px] rounded-full bg-[#2b313a] animate-pulse" />
       </div>
     );
   }
 
-  const min = Math.min(...data);
-  const max = Math.max(...data);
+  let min = Infinity;
+  let max = -Infinity;
+  for (const [, h, l] of resolvedCandles) {
+    if (l < min) min = l;
+    if (h > max) max = h;
+  }
   const range = max - min || 1;
-  const first = data[0];
-  const last = data[data.length - 1];
-  const isUp = last >= first;
-  const pct = first !== 0 ? ((last - first) / first) * 100 : 0;
 
-  const strokeColor = isUp ? '#0ecb81' : '#f6465d';
+  const firstOpen = resolvedCandles[0][0];
+  const lastClose = resolvedCandles[resolvedCandles.length - 1][3];
+  const isOverallUp = lastClose >= firstOpen;
+  const pct = firstOpen !== 0 ? ((lastClose - firstOpen) / firstOpen) * 100 : 0;
+
   const innerW = width - padX * 2;
   const innerH = height - padY * 2;
+  const step = innerW / resolvedCandles.length;
+  const bodyW = Math.max(1.4, Math.min(3.2, step * 0.68));
 
-  let maxIdx = 0;
-  let minIdx = 0;
-  const points = data.map((val, idx) => {
-    if (val > data[maxIdx]) maxIdx = idx;
-    if (val < data[minIdx]) minIdx = idx;
-    const x = padX + (idx / (data.length - 1)) * innerW;
-    const y = padY + (1 - (val - min) / range) * innerH;
-    return { x, y };
-  });
-
-  const linePoints = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const areaPath = [
-    `M ${points[0].x.toFixed(1)} ${height - 1}`,
-    ...points.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`),
-    `L ${points[points.length - 1].x.toFixed(1)} ${height - 1}`,
-    'Z',
-  ].join(' ');
-
-  const lastPt = points[points.length - 1];
-  const highPt = points[maxIdx];
-  const lowPt = points[minIdx];
-  const startY = points[0].y;
+  const toY = (price: number) => padY + (1 - (price - min) / range) * innerH;
+  const lastY = toY(lastClose);
+  const lastColor = lastClose >= resolvedCandles[resolvedCandles.length - 1][0] ? '#0ecb81' : '#f6465d';
 
   return (
     <div
-      className="relative mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/80 border border-[#2b313a]/70 hover:border-[#474d57] transition-colors overflow-hidden"
+      className="relative mx-auto flex items-center justify-center rounded-xs bg-[#12151a]/90 border border-[#2b313a]/80 hover:border-[#474d57] transition-colors overflow-hidden"
       style={{ width: `${width}px`, height: `${height}px` }}
-      title={`Pola ${tfLabel} (${data.length} candle): ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}% | High/Low swing terlihat`}
+      title={`Mini Candlestick ${tfLabel} (${resolvedCandles.length} candle): ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`}
     >
       <svg
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        className="overflow-visible block"
+        className="block"
       >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.30" />
-            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
+        {/* Subtle TradingView-like horizontal grid lines */}
+        <line x1={0} y1={height * 0.33} x2={width} y2={height * 0.33} stroke="#2b313a" strokeWidth="0.5" opacity="0.4" />
+        <line x1={0} y1={height * 0.66} x2={width} y2={height * 0.66} stroke="#2b313a" strokeWidth="0.5" opacity="0.4" />
 
-        {/* Subtle horizontal mid-grid + start baseline */}
+        {/* Current price horizontal dashed line (like TradingView) */}
         <line
           x1={padX}
-          y1={height / 2}
+          y1={lastY}
           x2={width - padX}
-          y2={height / 2}
-          stroke="#2b313a"
-          strokeWidth="0.6"
-          opacity="0.45"
-        />
-        <line
-          x1={padX}
-          y1={startY}
-          x2={width - padX}
-          y2={startY}
-          stroke="#474d57"
-          strokeWidth="0.8"
+          y2={lastY}
+          stroke={isOverallUp ? '#0ecb81' : '#f6465d'}
+          strokeWidth="0.7"
           strokeDasharray="2 2"
-          opacity="0.65"
+          opacity="0.55"
         />
 
-        {/* Area fill */}
-        <path d={areaPath} fill={`url(#${gradId})`} />
+        {/* Real OHLC Candlesticks */}
+        {resolvedCandles.map(([o, h, l, c], idx) => {
+          const isUp = c >= o;
+          const color = isUp ? '#0ecb81' : '#f6465d';
+          const cx = padX + step * (idx + 0.5);
+          const yHigh = toY(h);
+          const yLow = toY(l);
+          const yOpen = toY(o);
+          const yClose = toY(c);
+          const bodyTop = Math.min(yOpen, yClose);
+          const bodyHeight = Math.max(1.2, Math.abs(yClose - yOpen));
 
-        {/* Detailed crisp trend line */}
-        <polyline
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={linePoints}
-        />
+          return (
+            <g key={idx}>
+              {/* Wick (High - Low) */}
+              <line
+                x1={cx}
+                y1={yHigh}
+                x2={cx}
+                y2={yLow}
+                stroke={color}
+                strokeWidth="0.9"
+              />
+              {/* Candle Body (Open - Close) */}
+              <rect
+                x={cx - bodyW / 2}
+                y={bodyTop}
+                width={bodyW}
+                height={bodyHeight}
+                fill={color}
+                rx="0.3"
+              />
+            </g>
+          );
+        })}
 
-        {/* Swing High & Swing Low micro markers for pattern clarity */}
-        <circle cx={highPt.x} cy={highPt.y} r="1.5" fill="#0ecb81" opacity="0.85" />
-        <circle cx={lowPt.x} cy={lowPt.y} r="1.5" fill="#f6465d" opacity="0.85" />
-
-        {/* Highlighted current candle endpoint */}
-        <circle cx={lastPt.x} cy={lastPt.y} r="2.3" fill={strokeColor} stroke="#12151a" strokeWidth="0.7" />
+        {/* Latest price dot on right edge */}
+        <circle cx={width - padX} cy={lastY} r="1.5" fill={lastColor} />
       </svg>
     </div>
   );
