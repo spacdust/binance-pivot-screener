@@ -81,6 +81,55 @@ app.get('/api/coins/:symbol', (req, res) => {
   res.json(coin);
 });
 
+const sparklineCache = new Map();
+const SPARKLINE_TTL_MS = 60_000;
+
+async function fetchSparklineKlines(symbol, interval) {
+  const key = `${symbol}:${interval}`;
+  const cached = sparklineCache.get(key);
+  if (cached && Date.now() - cached.ts < SPARKLINE_TTL_MS) {
+    return cached.closes;
+  }
+  try {
+    const resp = await dohFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=28`, {
+      timeoutMs: 4000,
+    });
+    if (resp.ok) {
+      const rows = await resp.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const closes = rows.map((r) => parseFloat(r[4])).filter((n) => !isNaN(n));
+        if (closes.length > 1) {
+          sparklineCache.set(key, { closes, ts: Date.now() });
+          return closes;
+        }
+      }
+    }
+  } catch (e) {}
+  return [];
+}
+
+app.get('/api/sparklines', async (req, res) => {
+  const rawSymbols = req.query.symbols ? String(req.query.symbols) : '';
+  const symbols = rawSymbols
+    .split(',')
+    .map((s) => s.trim().toUpperCase())
+    .filter((s) => /^[A-Z0-9]{2,20}$/.test(s))
+    .slice(0, 25);
+
+  const data = {};
+  await Promise.all(
+    symbols.map(async (sym) => {
+      const [h1, h4] = await Promise.all([
+        fetchSparklineKlines(sym, '1h'),
+        fetchSparklineKlines(sym, '4h'),
+      ]);
+      data[sym] = { h1, h4 };
+    })
+  );
+
+  res.json({ data, timestamp: Date.now() });
+});
+
 // In-memory image buffer cache for official Binance asset logos
 const logoBufferCache = new Map();
 

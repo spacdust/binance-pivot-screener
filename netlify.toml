@@ -16,6 +16,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/sparklines"
+  to = "/.netlify/functions/sparklines"
+  status = 200
+
+[[redirects]]
   from = "/api/asset-logos"
   to = "/.netlify/functions/asset-logos"
   status = 200

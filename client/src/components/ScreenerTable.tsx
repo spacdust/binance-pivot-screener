@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { CoinData, FilterState, SelectedTimeframe, TopMoverCategory, TwoTfCounts, BreakoutCounts, TimeframeChanges } from '../types';
 import { PivotVisualizer, PivotVisualStyle } from './PivotVisualizer';
 import { CoinIcon } from './CoinIcon';
+import { MiniSparkline } from './MiniSparkline';
+import { useSparklines } from '../hooks/useSparklines';
 import {
   ArrowUpDown,
   ArrowUp,
@@ -645,6 +647,12 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
   const paginatedCoins = useMemo(() => {
     return sortedCoins.slice((page - 1) * pageSize, page * pageSize);
   }, [sortedCoins, page, pageSize]);
+
+  const visibleSymbols = useMemo(
+    () => paginatedCoins.map((c) => c.symbol),
+    [paginatedCoins]
+  );
+  const sparklinesMap = useSparklines(visibleSymbols);
 
   // Active filter dismissible pills
   const activePills = useMemo(() => {
@@ -1406,25 +1414,27 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           style={{
             minWidth: showPivotVisualizers
               ? timeMode === 'standard'
-                ? '1538px'
+                ? '1714px'
                 : timeMode === 'minutes15'
-                ? '1694px'
+                ? '1870px'
                 : timeMode === 'hours24'
-                ? '2144px'
-                : '1646px'
+                ? '2320px'
+                : '1822px'
               : timeMode === 'standard'
-              ? '998px'
+              ? '1174px'
               : timeMode === 'minutes15'
-              ? '1154px'
+              ? '1330px'
               : timeMode === 'hours24'
-              ? '1604px'
-              : '1106px',
+              ? '1780px'
+              : '1282px',
           }}
         >
           {/* Rigid colgroup definitions to lock column widths in concrete */}
           <colgroup>
             <col className="w-[42px]" />
             <col className="w-[195px]" />
+            <col className="w-[88px]" />
+            <col className="w-[88px]" />
             <col className="w-[115px]" />
             {timeMode === 'standard' ? (
               <>
@@ -1499,6 +1509,20 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                     Vol {renderSortIcon('volume24h')}
                   </span>
                 </div>
+              </th>
+
+              {/* Mini Chart Columns: 1H & 4H Pattern Sparklines */}
+              <th
+                className="py-2 px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden"
+                title="Pola Mini Chart Timeframe 1 Jam (28 candle terakhir)"
+              >
+                Pola 1J
+              </th>
+              <th
+                className="py-2 px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden"
+                title="Pola Mini Chart Timeframe 4 Jam (28 candle terakhir)"
+              >
+                Pola 4J
               </th>
 
               {/* Unfrozen Column 3: Harga Terakhir */}
@@ -1585,7 +1609,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           <tbody className="divide-y divide-[#22262e]">
             {paginatedCoins.length === 0 ? (
               <tr>
-                <td colSpan={(timeMode === 'standard' ? 13 : timeMode === 'minutes15' ? 19 : timeMode === 'hours24' ? 28 : 17) + (showPivotVisualizers ? 3 : 0)} className="py-12 text-center text-[#848e9c]">
+                <td colSpan={(timeMode === 'standard' ? 15 : timeMode === 'minutes15' ? 21 : timeMode === 'hours24' ? 30 : 19) + (showPivotVisualizers ? 3 : 0)} className="py-12 text-center text-[#848e9c]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Info className="w-8 h-8 text-[#474d57]" />
                     <p className="text-sm font-medium">Tidak ada koin yang sesuai kriteria filter.</p>
@@ -1711,6 +1735,22 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                           </div>
                         </div>
                       </div>
+                    </td>
+
+                    {/* Mini Chart Pattern Columns: 1H & 4H */}
+                    <td className={`${pyRow} px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden`}>
+                      <MiniSparkline
+                        data={sparklinesMap.get(coin.symbol)?.h1}
+                        tfLabel="1J"
+                        compact={density === 'compact'}
+                      />
+                    </td>
+                    <td className={`${pyRow} px-1 w-[88px] min-w-[88px] max-w-[88px] text-center overflow-hidden`}>
+                      <MiniSparkline
+                        data={sparklinesMap.get(coin.symbol)?.h4}
+                        tfLabel="4J"
+                        compact={density === 'compact'}
+                      />
                     </td>
 
                     {/* Live Price with Solid Fixed Alignment & Color Flash */}
