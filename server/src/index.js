@@ -118,10 +118,18 @@ async function fetchSparklineKlines(symbol, interval, limit) {
 
 app.get('/api/sparklines', async (req, res) => {
   const rawSymbols = req.query.symbols ? String(req.query.symbols) : '';
-  const tf1Raw = (req.query.tf1 ? String(req.query.tf1) : '1h').toLowerCase();
-  const tf2Raw = (req.query.tf2 ? String(req.query.tf2) : '4h').toLowerCase();
-  const tf1 = ALLOWED_SPARKLINE_TFS.has(tf1Raw) ? tf1Raw : '1h';
-  const tf2 = ALLOWED_SPARKLINE_TFS.has(tf2Raw) ? tf2Raw : '4h';
+  const rawTfs = req.query.tfs ? String(req.query.tfs) : '';
+  let tfs = [];
+  if (rawTfs) {
+    tfs = [...new Set(rawTfs.split(',').map((t) => t.trim().toLowerCase()).filter((t) => ALLOWED_SPARKLINE_TFS.has(t)))];
+  }
+  if (tfs.length === 0) {
+    const tf1Raw = (req.query.tf1 ? String(req.query.tf1) : '1h').toLowerCase();
+    const tf2Raw = (req.query.tf2 ? String(req.query.tf2) : '4h').toLowerCase();
+    const tf1 = ALLOWED_SPARKLINE_TFS.has(tf1Raw) ? tf1Raw : '1h';
+    const tf2 = ALLOWED_SPARKLINE_TFS.has(tf2Raw) ? tf2Raw : '4h';
+    tfs = tf1 === tf2 ? [tf1] : [tf1, tf2];
+  }
   const rawLimit = parseInt(req.query.limit ? String(req.query.limit) : '40', 10);
   const limit = Math.max(10, Math.min(120, isNaN(rawLimit) ? 40 : rawLimit));
 
@@ -134,16 +142,12 @@ app.get('/api/sparklines', async (req, res) => {
   const data = {};
   await Promise.all(
     symbols.map(async (sym) => {
-      if (tf1 === tf2) {
-        const c1 = await fetchSparklineKlines(sym, tf1, limit);
-        data[sym] = { [tf1]: c1 };
-      } else {
-        const [c1, c2] = await Promise.all([
-          fetchSparklineKlines(sym, tf1, limit),
-          fetchSparklineKlines(sym, tf2, limit),
-        ]);
-        data[sym] = { [tf1]: c1, [tf2]: c2 };
-      }
+      const results = await Promise.all(tfs.map((tf) => fetchSparklineKlines(sym, tf, limit)));
+      const entry = {};
+      tfs.forEach((tf, i) => {
+        entry[tf] = results[i];
+      });
+      data[sym] = entry;
     })
   );
 

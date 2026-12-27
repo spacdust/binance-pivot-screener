@@ -213,32 +213,46 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
   };
 
   const VALID_MINI_TFS: SparklineTf[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
-  const [miniTf1, setMiniTf1] = useState<SparklineTf>(() => {
+  const DEFAULT_MINI_TFS: SparklineTf[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
+
+  const [displayMode, setDisplayMode] = useState<'price' | 'minichart'>(() => {
     try {
-      const saved = localStorage.getItem('binance_mini_tf1') as SparklineTf;
-      if (VALID_MINI_TFS.includes(saved)) return saved;
+      const saved = localStorage.getItem('binance_screener_display_mode');
+      if (saved === 'price' || saved === 'minichart') return saved;
     } catch (e) {}
-    return '1h';
-  });
-  const [miniTf2, setMiniTf2] = useState<SparklineTf>(() => {
-    try {
-      const saved = localStorage.getItem('binance_mini_tf2') as SparklineTf;
-      if (VALID_MINI_TFS.includes(saved)) return saved;
-    } catch (e) {}
-    return '4h';
+    return 'minichart';
   });
 
-  const handleMiniTf1Change = (tf: SparklineTf) => {
-    setMiniTf1(tf);
+  const handleDisplayModeChange = (mode: 'price' | 'minichart') => {
+    setDisplayMode(mode);
     try {
-      localStorage.setItem('binance_mini_tf1', tf);
+      localStorage.setItem('binance_screener_display_mode', mode);
     } catch (e) {}
   };
-  const handleMiniTf2Change = (tf: SparklineTf) => {
-    setMiniTf2(tf);
+
+  const [miniTfs, setMiniTfs] = useState<SparklineTf[]>(() => {
     try {
-      localStorage.setItem('binance_mini_tf2', tf);
+      const saved = JSON.parse(localStorage.getItem('binance_mini_tfs') || 'null');
+      if (
+        Array.isArray(saved) &&
+        saved.length === 7 &&
+        saved.every((t) => VALID_MINI_TFS.includes(t))
+      ) {
+        return saved;
+      }
     } catch (e) {}
+    return DEFAULT_MINI_TFS;
+  });
+
+  const handleMiniTfChange = (colIdx: number, tf: SparklineTf) => {
+    setMiniTfs((prev) => {
+      const next = [...prev];
+      next[colIdx] = tf;
+      try {
+        localStorage.setItem('binance_mini_tfs', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
   };
 
   const [miniCandleCount, setMiniCandleCount] = useState<number>(() => {
@@ -696,7 +710,11 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
     () => paginatedCoins.map((c) => c.symbol),
     [paginatedCoins]
   );
-  const getSparkCandles = useSparklines(visibleSymbols, miniTf1, miniTf2, miniCandleCount);
+  const activeSparkTfs = useMemo(
+    () => (displayMode === 'minichart' ? miniTfs : []),
+    [displayMode, miniTfs]
+  );
+  const getSparkCandles = useSparklines(visibleSymbols, activeSparkTfs, miniCandleCount);
 
   // Active filter dismissible pills
   const activePills = useMemo(() => {
@@ -1248,7 +1266,36 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             </button>
           )}
 
-          {/* Time Mode Selector (Standar vs Detail 1m-15m vs Detail 1m-1H) */}
+          {/* Display Mode Toggle: Full Harga vs Full Mini Chart */}
+          <div className="flex items-center bg-[#12151a] rounded-xs border border-[#2b313a] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => handleDisplayModeChange('price')}
+              title="Tampilkan seluruh kolom persentase perubahan harga per timeframe"
+              className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold transition-colors cursor-pointer ${
+                displayMode === 'price'
+                  ? 'bg-[#2b313a] text-[#f0b90b] font-bold'
+                  : 'text-[#848e9c] hover:text-[#eaecef]'
+              }`}
+            >
+              Full Harga
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDisplayModeChange('minichart')}
+              title="Tampilkan Full Mini Chart Candlestick di seluruh timeframe (1m - 1d)"
+              className={`px-2 py-0.5 rounded-xs text-[11px] font-semibold transition-colors cursor-pointer ${
+                displayMode === 'minichart'
+                  ? 'bg-[#2b313a] text-[#0ecb81] font-bold'
+                  : 'text-[#848e9c] hover:text-[#eaecef]'
+              }`}
+            >
+              Full Mini Chart
+            </button>
+          </div>
+
+          {/* Time Mode Selector (visible in Full Harga mode) */}
+          {displayMode === 'price' && (
           <div className="flex items-center bg-[#12151a] rounded-xs border border-[#2b313a] p-0.5 text-xs">
             <button
               onClick={() => handleTimeModeChange('standard')}
@@ -1295,6 +1342,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               Jam (1j-24j)
             </button>
           </div>
+          )}
 
           {/* Pivot Mode Selector (TV Auto vs Micro Candle) */}
           <div className="flex items-center bg-[#12151a] rounded-xs border border-[#2b313a] p-0.5 text-xs">
@@ -1400,7 +1448,8 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
             </button>
           </div>
 
-          {/* Mini Chart Candle Count Selector */}
+          {/* Mini Chart Candle Count Selector (visible in Full Mini Chart mode) */}
+          {displayMode === 'minichart' && (
           <div className="flex items-center gap-1 text-xs text-[#848e9c]" title="Jumlah candle terakhir pada mini chart">
             <span className="hidden sm:inline text-[11px]">Candle:</span>
             <select
@@ -1417,6 +1466,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
               <option value={100}>100</option>
             </select>
           </div>
+          )}
 
           {/* Page Size Selector */}
           <div className="flex items-center gap-1.5 text-xs text-[#848e9c]">
@@ -1474,31 +1524,40 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
         <table
           className="w-full table-fixed text-left border-collapse text-xs select-none"
           style={{
-            minWidth: showPivotVisualizers
-              ? timeMode === 'standard'
-                ? '1778px'
+            minWidth:
+              displayMode === 'minichart'
+                ? showPivotVisualizers
+                  ? '1784px'
+                  : '1244px'
+                : showPivotVisualizers
+                ? timeMode === 'standard'
+                  ? '1538px'
+                  : timeMode === 'minutes15'
+                  ? '1694px'
+                  : timeMode === 'hours24'
+                  ? '2144px'
+                  : '1646px'
+                : timeMode === 'standard'
+                ? '998px'
                 : timeMode === 'minutes15'
-                ? '1934px'
+                ? '1154px'
                 : timeMode === 'hours24'
-                ? '2384px'
-                : '1886px'
-              : timeMode === 'standard'
-              ? '1238px'
-              : timeMode === 'minutes15'
-              ? '1394px'
-              : timeMode === 'hours24'
-              ? '1844px'
-              : '1346px',
+                ? '1604px'
+                : '1106px',
           }}
         >
           {/* Rigid colgroup definitions to lock column widths in concrete */}
           <colgroup>
             <col className="w-[42px]" />
             <col className="w-[195px]" />
-            <col className="w-[120px]" />
-            <col className="w-[120px]" />
             <col className="w-[115px]" />
-            {timeMode === 'standard' ? (
+            {displayMode === 'minichart' ? (
+              <>
+                {miniTfs.map((_, idx) => (
+                  <col key={idx} className="w-[120px]" />
+                ))}
+              </>
+            ) : timeMode === 'standard' ? (
               <>
                 <col className="w-[66px]" />
                 <col className="w-[66px]" />
@@ -1573,50 +1632,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 </div>
               </th>
 
-              {/* Mini Chart Columns: Switchable TF Candlestick Sparklines */}
-              <th
-                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
-                title={`Pilih Timeframe Mini Chart 1 (${miniCandleCount} candle)`}
-              >
-                <div className="inline-flex items-center justify-center gap-1">
-                  <span className="text-[10px] text-[#848e9c]">Chart</span>
-                  <select
-                    value={miniTf1}
-                    onChange={(e) => handleMiniTf1Change(e.target.value as SparklineTf)}
-                    className="bg-[#12151a] border border-[#2b313a] hover:border-[#f0b90b] text-[#f0b90b] text-[10px] font-mono font-bold rounded-xs px-1 py-0.5 focus:outline-none cursor-pointer"
-                  >
-                    <option value="1m">1M</option>
-                    <option value="5m">5M</option>
-                    <option value="15m">15M</option>
-                    <option value="30m">30M</option>
-                    <option value="1h">1J</option>
-                    <option value="4h">4J</option>
-                    <option value="1d">1D</option>
-                  </select>
-                </div>
-              </th>
-              <th
-                className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
-                title={`Pilih Timeframe Mini Chart 2 (${miniCandleCount} candle)`}
-              >
-                <div className="inline-flex items-center justify-center gap-1">
-                  <span className="text-[10px] text-[#848e9c]">Chart</span>
-                  <select
-                    value={miniTf2}
-                    onChange={(e) => handleMiniTf2Change(e.target.value as SparklineTf)}
-                    className="bg-[#12151a] border border-[#2b313a] hover:border-[#f0b90b] text-[#f0b90b] text-[10px] font-mono font-bold rounded-xs px-1 py-0.5 focus:outline-none cursor-pointer"
-                  >
-                    <option value="1m">1M</option>
-                    <option value="5m">5M</option>
-                    <option value="15m">15M</option>
-                    <option value="30m">30M</option>
-                    <option value="1h">1J</option>
-                    <option value="4h">4J</option>
-                    <option value="1d">1D</option>
-                  </select>
-                </div>
-              </th>
-
               {/* Unfrozen Column 3: Harga Terakhir */}
               <th
                 onClick={() => handleSort('price')}
@@ -1626,8 +1641,35 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                 Harga terakhir {renderSortIcon('price')}
               </th>
 
-              {/* Timeframe Percentage Headers */}
-              {timeMode === 'standard' ? (
+              {/* Timeframe Columns: Full Mini Chart OR Full Harga */}
+              {displayMode === 'minichart' ? (
+                <>
+                  {miniTfs.map((tfVal, colIdx) => (
+                    <th
+                      key={colIdx}
+                      className="py-1.5 px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden"
+                      title={`Pilih Timeframe Mini Chart Kolom ${colIdx + 1} (${miniCandleCount} candle)`}
+                    >
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <span className="text-[10px] text-[#848e9c]">Chart</span>
+                        <select
+                          value={tfVal}
+                          onChange={(e) => handleMiniTfChange(colIdx, e.target.value as SparklineTf)}
+                          className="bg-[#12151a] border border-[#2b313a] hover:border-[#f0b90b] text-[#f0b90b] text-[10px] font-mono font-bold rounded-xs px-1 py-0.5 focus:outline-none cursor-pointer"
+                        >
+                          <option value="1m">1M</option>
+                          <option value="5m">5M</option>
+                          <option value="15m">15M</option>
+                          <option value="30m">30M</option>
+                          <option value="1h">1J</option>
+                          <option value="4h">4J</option>
+                          <option value="1d">1D</option>
+                        </select>
+                      </div>
+                    </th>
+                  ))}
+                </>
+              ) : timeMode === 'standard' ? (
                 <>
                   {renderTimeframeHeader('m1', '1m', 'w-[66px]')}
                   {renderTimeframeHeader('m5', '5m', 'w-[66px]')}
@@ -1701,7 +1743,7 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
           <tbody className="divide-y divide-[#22262e]">
             {paginatedCoins.length === 0 ? (
               <tr>
-                <td colSpan={(timeMode === 'standard' ? 15 : timeMode === 'minutes15' ? 21 : timeMode === 'hours24' ? 30 : 19) + (showPivotVisualizers ? 3 : 0)} className="py-12 text-center text-[#848e9c]">
+                <td colSpan={(displayMode === 'minichart' ? 11 : (timeMode === 'standard' ? 13 : timeMode === 'minutes15' ? 19 : timeMode === 'hours24' ? 28 : 17)) + (showPivotVisualizers ? 3 : 0)} className="py-12 text-center text-[#848e9c]">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Info className="w-8 h-8 text-[#474d57]" />
                     <p className="text-sm font-medium">Tidak ada koin yang sesuai kriteria filter.</p>
@@ -1768,10 +1810,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                   if (coin.price > 0) pts.push(coin.price);
                   return pts;
                 };
-                const candles1 = getSparkCandles(coin.symbol, miniTf1);
-                const candles2 = getSparkCandles(coin.symbol, miniTf2);
-                const fallback1 = !candles1 ? buildFallbackCloses(miniTf1) : undefined;
-                const fallback2 = !candles2 ? buildFallbackCloses(miniTf2) : undefined;
 
                 return (
                   <tr
@@ -1867,24 +1905,6 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                       </div>
                     </td>
 
-                    {/* Mini Chart Pattern Columns: Switchable TF Candlesticks */}
-                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
-                      <MiniSparkline
-                        candles={candles1}
-                        fallbackCloses={fallback1}
-                        tfLabel={miniTf1.toUpperCase()}
-                        compact={density === 'compact'}
-                      />
-                    </td>
-                    <td className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}>
-                      <MiniSparkline
-                        candles={candles2}
-                        fallbackCloses={fallback2}
-                        tfLabel={miniTf2.toUpperCase()}
-                        compact={density === 'compact'}
-                      />
-                    </td>
-
                     {/* Live Price with Solid Fixed Alignment & Color Flash */}
                     <td className={`${pyRow} px-2 w-[115px] min-w-[115px] max-w-[115px] text-right overflow-hidden`}>
                       <div
@@ -1902,8 +1922,28 @@ export const ScreenerTable: React.FC<ScreenerTableProps> = ({
                       </div>
                     </td>
 
-                    {/* Changes columns */}
-                    {timeMode === 'standard' ? (
+                    {/* Data Columns: Full Mini Chart OR Full Harga */}
+                    {displayMode === 'minichart' ? (
+                      <>
+                        {miniTfs.map((tfVal, colIdx) => {
+                          const cData = getSparkCandles(coin.symbol, tfVal);
+                          const fCloses = !cData ? buildFallbackCloses(tfVal) : undefined;
+                          return (
+                            <td
+                              key={colIdx}
+                              className={`${pyRow} px-1 w-[120px] min-w-[120px] max-w-[120px] text-center overflow-hidden`}
+                            >
+                              <MiniSparkline
+                                candles={cData}
+                                fallbackCloses={fCloses}
+                                tfLabel={tfVal.toUpperCase()}
+                                compact={density === 'compact'}
+                              />
+                            </td>
+                          );
+                        })}
+                      </>
+                    ) : timeMode === 'standard' ? (
                       <>
                         <td className={`${pyRow} px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center overflow-hidden`}>{renderChangeCell(coin.changes.m1, false)}</td>
                         <td className={`${pyRow} px-0.5 w-[66px] min-w-[66px] max-w-[66px] text-center overflow-hidden`}>{renderChangeCell(coin.changes.m5, false)}</td>

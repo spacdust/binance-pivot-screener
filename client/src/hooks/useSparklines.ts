@@ -7,8 +7,7 @@ const CACHE_TTL_MS = 60_000;
 
 export function useSparklines(
   symbols: string[],
-  tf1: SparklineTf,
-  tf2: SparklineTf,
+  tfs: SparklineTf[],
   limit: number = 40
 ) {
   const [candlesMap, setCandlesMap] = useState<Map<string, OhlcCandle[]>>(new Map());
@@ -16,13 +15,15 @@ export function useSparklines(
   const inFlightRef = useRef<Set<string>>(new Set());
 
   const symbolsKey = symbols.join(',');
+  const uniqueTfs = Array.from(new Set(tfs));
+  const tfsKey = uniqueTfs.join(',');
 
   useEffect(() => {
-    if (!symbolsKey) return;
+    if (!symbolsKey || !tfsKey) return;
     let isMounted = true;
 
     const now = Date.now();
-    const activeTfs = tf1 === tf2 ? [tf1] : [tf1, tf2];
+    const activeTfs = tfsKey.split(',') as SparklineTf[];
 
     const toFetch = symbols.filter((sym) =>
       activeTfs.some((tf) => {
@@ -47,17 +48,19 @@ export function useSparklines(
       ? 'http://127.0.0.1:5000/api/sparklines'
       : '/api/sparklines';
 
+    // Smaller chunks when fetching many timeframes at once to stay fast and parallel
+    const chunkSize = activeTfs.length > 3 ? 6 : 15;
     const chunks: string[][] = [];
-    for (let i = 0; i < toFetch.length; i += 15) {
-      chunks.push(toFetch.slice(i, i + 15));
+    for (let i = 0; i < toFetch.length; i += chunkSize) {
+      chunks.push(toFetch.slice(i, i + chunkSize));
     }
 
     (async () => {
       await Promise.all(
         chunks.map(async (chunk) => {
           try {
-            const url = `${baseUrl}?symbols=${encodeURIComponent(chunk.join(','))}&tf1=${tf1}&tf2=${tf2}&limit=${limit}`;
-            const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+            const url = `${baseUrl}?symbols=${encodeURIComponent(chunk.join(','))}&tfs=${encodeURIComponent(tfsKey)}&limit=${limit}`;
+            const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
             if (!res.ok) return;
             const json = await res.json();
             const data = json?.data;
@@ -92,7 +95,7 @@ export function useSparklines(
     return () => {
       isMounted = false;
     };
-  }, [symbolsKey, tf1, tf2, limit]);
+  }, [symbolsKey, tfsKey, limit]);
 
   const getCandles = useCallback(
     (symbol: string, tf: SparklineTf): OhlcCandle[] | undefined => {
